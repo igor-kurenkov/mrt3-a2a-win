@@ -1,0 +1,22 @@
+mrt3-a2a-win
+Copyright 2026 Igor Kurenkov
+
+This product includes software derived from:
+
+  magenta-community/magenta-realtime-3
+  https://huggingface.co/magenta-community/magenta-realtime-3
+  PyTorch port of google/magenta-realtime-3
+  Code: Apache License 2.0
+  Weights: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+
+  google/magenta-realtime-3
+  https://huggingface.co/google/magenta-realtime-3
+
+Modifications: weight-only int4 quantization (W4A16, group size 32),
+CUDA-graph capture of encoder, language model and decoder, graph-safe
+streaming decoder state, Windows measurement harness.
+
+Model weights are NOT included in this repository and remain under
+CC-BY-4.0. "Magenta" is a trademark of its respective owner; it is used
+here only to describe the origin of the model, and this project is not
+affiliated with or endorsed by Google or the Magenta project.
