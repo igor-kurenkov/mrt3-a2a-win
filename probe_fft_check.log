@@ -1,0 +1,3 @@
+[encoder full graph] maxdiff 0.00e+00 | rel 0.00e+00 | codes mismatch 0/96
+[decoder split] conv maxdiff 1.47e+04 | conv rel 2.10e+00
+[decoder split] audio maxdiff 5.59e+00 | audio rel 4.68e+00 | rms eager 0.1473 graph 0.6891

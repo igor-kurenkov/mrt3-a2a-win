@@ -1,0 +1,66 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "vram_total_gb": 17.18,
+  "load_s": 3.0,
+  "vram_after_load_gb": 4.86,
+  "capture_s": 1.5,
+  "vram_after_capture_gb": 4.93,
+  "vram_peak_reserved_gb": 6.19,
+  "process_graph_b2": {
+    "n": 100,
+    "mean": 56.64,
+    "p50": 56.7,
+    "p95": 58.13,
+    "max": 59.5
+  },
+  "out_rms_graph_b2": 0.06614,
+  "breakdown_encoder_ms": {
+    "n": 107,
+    "mean": 7.14,
+    "p50": 7.08,
+    "p95": 7.65,
+    "max": 8.56
+  },
+  "breakdown_lm_ms": {
+    "n": 107,
+    "mean": 42.54,
+    "p50": 42.23,
+    "p95": 46.04,
+    "max": 50.19
+  },
+  "breakdown_decoder_ms": {
+    "n": 107,
+    "mean": 8.37,
+    "p50": 8.21,
+    "p95": 9.64,
+    "max": 10.23
+  },
+  "breakdown_total_ms": {
+    "n": 108,
+    "mean": 58.16,
+    "p50": 57.59,
+    "p95": 61.8,
+    "max": 66.84
+  },
+  "process_eager_b2": {
+    "n": 20,
+    "mean": 157.05,
+    "p50": 157.08,
+    "p95": 160.4,
+    "max": 166.9
+  },
+  "encoder_ms_by_window": {
+    "1": 7.07,
+    "2": 7.46,
+    "4": 7.14,
+    "6": 7.07,
+    "8": 6.85,
+    "10": 6.73,
+    "12": 7.12
+  },
+  "lm_eager_b1_ms": 166.81,
+  "lm_eager_b2_ms": 178.15,
+  "vram_peak_allocated_gb": 6.01
+}

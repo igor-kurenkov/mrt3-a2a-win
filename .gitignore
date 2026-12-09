@@ -1,0 +1,19 @@
+# environments
+.venv/
+**/__pycache__/
+*.pyc
+
+# weights (4.5 GB) — download from HF: magenta-community/magenta-realtime-3
+weights/
+code/.cache/
+
+# intermediate audio dumps (keep the 4 reference files)
+out_eager_*.wav
+out_graph_*.wav
+out_int4_norm*.wav
+out_int4_fast.wav
+out_int4_enc_*.wav
+out_int4_allgraph_*_norm.wav
+out_int4_allgraph_prof.wav
+out_int4_allgraph_depthq_prof*.wav
+mix.wav

@@ -1,0 +1,8 @@
+loaded | allocated 4.86 GB
+spec (1, 4, 48, 480) feat (1, 12, 256) | feat absmax 102.237
+conv graph: maxdiff 1.02e+02 | rel 1.00e+00 | codes mismatch 96/96
+graph feat absmax 0.000
+stft eager 0.21 ms | convs eager 5.16 | convs graph 2.66 | encoder total 2.87 ms
+decoder conv graph: (1, 4, 4, 480) | absmax 0.000
+decoder convs eager 6.61 | graph 4.96 | istft eager 0.25 | decoder total 5.22 ms
+Vram 4.90 GB

@@ -1,0 +1,24 @@
+GPU: NVIDIA GeForce RTX 4060 Ti
+torch: 2.11.0+cu128 | cuda: 12.8
+VRAM total: 17.2 GB
+input: 8.0 s, peak 0.400
+C:\Users\igork\Documents\Default Project\mrt3-probe\.venv\lib\site-packages\torch\nn\modules\module.py:1370: UserWarning: expandable_segments not supported on this platform (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\pytorch\c10/cuda/CUDAAllocatorConfig.h:39.)
+  return t.to(
+load: 3.0 s | allocated 4.86 GB | reserved 4.88 GB
+capture/warmup: 1.5 s | allocated 4.93 GB | reserved 5.06 GB
+[graph_b2] per-frame ms: {'n': 120, 'mean': 56.87, 'p50': 56.68, 'p95': 59.66, 'max': 79.62} | out rms 0.0661 peak 1.131
+[breakdown] enc   ms: {'n': 107, 'mean': 7.14, 'p50': 7.08, 'p95': 7.65, 'max': 8.56}
+[breakdown] lm    ms: {'n': 107, 'mean': 42.54, 'p50': 42.23, 'p95': 46.04, 'max': 50.19}
+[breakdown] dec   ms: {'n': 107, 'mean': 8.37, 'p50': 8.21, 'p95': 9.64, 'max': 10.23}
+[breakdown] total ms: {'n': 108, 'mean': 58.16, 'p50': 57.59, 'p95': 61.8, 'max': 66.84}
+[eager_b2] per-frame ms: {'n': 40, 'mean': 152.37, 'p50': 155.6, 'p95': 160.11, 'max': 166.9} | out rms 0.0636 peak 0.550
+[encoder] window  1 frames ( 40 ms):   7.07 ms
+[encoder] window  2 frames ( 80 ms):   7.46 ms
+[encoder] window  4 frames (160 ms):   7.14 ms
+[encoder] window  6 frames (240 ms):   7.07 ms
+[encoder] window  8 frames (320 ms):   6.85 ms
+[encoder] window 10 frames (400 ms):   6.73 ms
+[encoder] window 12 frames (480 ms):   7.12 ms
+[lm eager] batch1: 166.81 ms | batch2: 178.15 ms
+peak VRAM: allocated 6.01 GB | reserved 6.19 GB
+saved results.json

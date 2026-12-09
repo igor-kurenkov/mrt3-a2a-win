@@ -1,0 +1,37 @@
+W1209 12:24:09.366000 13852 Lib\site-packages\torch\utils\_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+load: 3.1 s | allocated 4.86 GB
+quantized | allocated 6.24 GB
+LM graph captured | allocated 6.31 GB
+encoder graph: maxdiff 0.00e+00 | codes 0/96
+decoder graph captured | state keys 39 | allocated 6.32 GB
+[int4_allgraph_depthq_norm] {'n': 200, 'mean': 33.96, 'p50': 33.81, 'p95': 35.18, 'p99': 35.89, 'over45': 0, 'max': 36.07} | rms 0.05479
+[int4_allgraph_depthq] {'n': 200, 'mean': 28.33, 'p50': 28.19, 'p95': 29.46, 'p99': 29.97, 'over45': 0, 'max': 31.11} | rms 0.05479
+tokens: 300 frames | frames equal 100.0% | per-token 100.00%
+audio: maxdiff 0.000000 | rel 0.00e+00
+{
+  "normal": {
+    "n": 200,
+    "mean": 33.96,
+    "p50": 33.81,
+    "p95": 35.18,
+    "p99": 35.89,
+    "over45": 0,
+    "max": 36.07
+  },
+  "all_graph": {
+    "n": 200,
+    "mean": 28.33,
+    "p50": 28.19,
+    "p95": 29.46,
+    "p99": 29.97,
+    "over45": 0,
+    "max": 31.11
+  },
+  "warm_frames": 100,
+  "frames": 300,
+  "tokens_equal_pct": 100.0,
+  "audio_maxdiff": 0.0,
+  "encoder_code_mismatch": 0,
+  "vram_allocated_gb": 6.33,
+  "vram_peak_reserved_gb": 6.68
+}

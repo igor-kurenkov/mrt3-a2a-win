@@ -1,0 +1,6 @@
+before replay: absmax 0.000
+after replay: absmax 102.908 | maxdiff 0.00e+00 | rel 0.00e+00 | codes mismatch 0/96
+emb (1, 1, 256) dtype torch.float32
+eager audio (1, 1920, 2) | rms 0.7221 | absmax 12.469
+graph audio (1, 1920, 2) | rms 1.1187 | absmax 14.596 | maxdiff 4.68e+00 | rel 1.20e+00
+enc stft 0.24 ms | conv graph 2.68 ms | dec conv graph 5.08 ms

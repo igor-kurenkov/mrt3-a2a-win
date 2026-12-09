@@ -1,0 +1,61 @@
+W1209 11:45:10.591000 5320 Lib\site-packages\torch\utils\_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+load: 3.0 s | allocated 4.86 GB
+[bf16] per-frame: {'n': 68, 'mean': 53.18, 'p50': 53.26, 'p95': 54.84, 'max': 55.51} | rms 0.0505
+quantized 20 blocks | allocated 6.27 GB
+recapture: 0.5 s | graph=True | allocated 6.27 GB
+[int4] per-frame: {'n': 68, 'mean': 41.73, 'p50': 41.2, 'p95': 44.78, 'max': 47.13} | rms 0.0557
+[int4 breakdown] {"enc": {"n": 47, "mean": 7.01, "p50": 6.94, "p95": 7.39, "max": 8.07}, "lm": {"n": 47, "mean": 27.44, "p50": 27.61, "p95": 29.02, "max": 29.98}, "dec": {"n": 47, "mean": 7.91, "p50": 7.87, "p95": 8.65, "max": 9.38}, "total": {"n": 48, "mean": 42.48, "p50": 42.39, "p95": 44.98, "max": 45.8}}
+token frames compared: 78
+frames with all 12 tokens equal: 6.6%
+per-token match rate: 6.6%
+latency ratio int4/bf16: 0.77x
+{
+  "bf16": {
+    "n": 68,
+    "mean": 53.18,
+    "p50": 53.26,
+    "p95": 54.84,
+    "max": 55.51
+  },
+  "int4": {
+    "n": 68,
+    "mean": 41.73,
+    "p50": 41.2,
+    "p95": 44.78,
+    "max": 47.13
+  },
+  "int4_breakdown": {
+    "enc": {
+      "n": 47,
+      "mean": 7.01,
+      "p50": 6.94,
+      "p95": 7.39,
+      "max": 8.07
+    },
+    "lm": {
+      "n": 47,
+      "mean": 27.44,
+      "p50": 27.61,
+      "p95": 29.02,
+      "max": 29.98
+    },
+    "dec": {
+      "n": 47,
+      "mean": 7.91,
+      "p50": 7.87,
+      "p95": 8.65,
+      "max": 9.38
+    },
+    "total": {
+      "n": 48,
+      "mean": 42.48,
+      "p50": 42.39,
+      "p95": 44.98,
+      "max": 45.8
+    }
+  },
+  "frames_all_tokens_equal_pct": 6.6,
+  "per_token_match_pct": 6.6,
+  "vram_allocated_gb": 6.28,
+  "vram_peak_reserved_gb": 6.6
+}

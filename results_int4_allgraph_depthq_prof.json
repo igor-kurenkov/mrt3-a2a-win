@@ -1,0 +1,27 @@
+{
+  "normal": {
+    "n": 20,
+    "mean": 33.51,
+    "p50": 33.4,
+    "p95": 33.95,
+    "p99": 34.07,
+    "over45": 0,
+    "max": 34.1
+  },
+  "all_graph": {
+    "n": 20,
+    "mean": 28.0,
+    "p50": 27.98,
+    "p95": 28.41,
+    "p99": 28.58,
+    "over45": 0,
+    "max": 28.62
+  },
+  "warm_frames": 100,
+  "frames": 120,
+  "tokens_equal_pct": 100.0,
+  "audio_maxdiff": 0.0,
+  "encoder_code_mismatch": 0,
+  "vram_allocated_gb": 6.33,
+  "vram_peak_reserved_gb": 6.68
+}

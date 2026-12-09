@@ -1,0 +1,11 @@
+codec loaded | quant (64, 1024, 256) torch.float32 | vram 0.25 GB
+codes (8, 8)
+graph vs eager: maxdiff 0.00e+00 | rel 0.00e+00 | rms 0.0257 / 0.0257
+decoder eager 7.83 ms/frame | graph 6.60 ms/frame | save 1.22 ms
+{
+  "eager_ms": 7.83,
+  "graph_ms": 6.6,
+  "graph_vs_eager_maxdiff": 0.0,
+  "graph_vs_eager_rel": 0.0,
+  "state_keys": 39
+}

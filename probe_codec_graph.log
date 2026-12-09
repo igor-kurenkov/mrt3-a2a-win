@@ -1,0 +1,11 @@
+loaded | allocated 4.86 GB
+enc dtype torch.float32 | dec dtype torch.float32 | quant dtype torch.float32
+encoder out (eager): (1, 12, 8)
+encoder capture: 0.0 s | (1, 12, 8)
+encoder replay matches: False
+decoder warm state keys: 32 | warm=0
+decoder capture: (1, 1920, 2) | warm=0
+encoder: eager 6.93 ms | graph 2.70 ms
+decoder: eager 11.89 ms | graph 5.35 ms
+combined save: 10.76 ms
+Vram allocated 4.90 GB | reserved 5.14 GB

@@ -1,0 +1,6 @@
+loaded | dec torch.float32 | quant torch.float32
+codes (12, 8)
+fp32: 7.52 ms/frame (steady)
+bf16: 7.14 ms/frame (steady)
+audio rms fp32 0.22404 | bf16 0.22553 | maxdiff 0.1880 | rel 0.0452
+vram 4.83 GB

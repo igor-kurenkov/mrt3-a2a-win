@@ -1,0 +1,25 @@
+GPU: NVIDIA GeForce RTX 4060 Ti
+C:\Users\igork\Documents\Default Project\mrt3-probe\probe2.py:52: UserWarning: expandable_segments not supported on this platform (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\pytorch\c10/cuda/CUDAAllocatorConfig.h:39.)
+  a = torch.empty(n, dtype=torch.float16, device=dev)
+[copy] 11.52 ms for 2x1 GB -> 186 GB/s effective
+[gemm] m= 1 k=3072 n=8192:  0.266 ms ->    189 GB/s
+[gemm] m= 2 k=3072 n=8192:  0.270 ms ->    187 GB/s
+[gemm] m= 2 k=3072 n=3072:  0.050 ms ->    377 GB/s
+[gemm] m= 1 k=3072 n=3072:  0.030 ms ->    636 GB/s
+[gemm] m=12 k=1024 n=4096:  0.027 ms ->    317 GB/s
+[gemm] m=24 k=1024 n=4096:  0.037 ms ->    235 GB/s
+load: 3.0 s
+[lm graph] batch 1 plain: 41.37 ms
+[lm graph] batch 2 mirror: 45.98 ms
+Traceback (most recent call last):
+  File "C:\Users\igork\Documents\Default Project\mrt3-probe\probe2.py", line 156, in <module>
+    main()
+  File "C:\Users\igork\Documents\Default Project\mrt3-probe\probe2.py", line 140, in main
+    ebody()
+  File "C:\Users\igork\Documents\Default Project\mrt3-probe\probe2.py", line 133, in ebody
+    codes.copy_(rvq_encode(enc.forward_features(w), quant, 8)[0, -2].reshape(1, 1, 8))
+  File "C:\Users\igork\Documents\Default Project\mrt3-probe\code\mrt3_torch\spectrostream_encoder.py", line 113, in forward_features
+    x = stft_forward(wav)                         # [b,4,T,480]
+  File "C:\Users\igork\Documents\Default Project\mrt3-probe\code\mrt3_torch\spectrostream_encoder.py", line 43, in stft_forward
+    win = torch.from_numpy(_hann_window(frame_length)).to(wav.device, wav.dtype)
+RuntimeError: Cannot copy between CPU and CUDA tensors during CUDA graph capture unless the CPU tensor is pinned. Please use tensor.pin_memory() or allocate the tensor with pin_memory=True.

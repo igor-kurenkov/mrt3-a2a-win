@@ -1,0 +1,7 @@
+{
+  "eager_ms": 7.83,
+  "graph_ms": 6.6,
+  "graph_vs_eager_maxdiff": 0.0,
+  "graph_vs_eager_rel": 0.0,
+  "state_keys": 39
+}

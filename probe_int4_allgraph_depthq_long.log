@@ -1,0 +1,33 @@
+W1209 12:16:26.023000 24476 Lib\site-packages\torch\utils\_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+load: 3.0 s | allocated 4.86 GB
+quantized | allocated 6.24 GB
+LM graph captured | allocated 6.31 GB
+encoder graph: maxdiff 0.00e+00 | codes 0/96
+decoder graph captured | state keys 39 | allocated 6.32 GB
+[int4_allgraph_depthq_norm] {'n': 100, 'mean': 37.51, 'p50': 37.62, 'p95': 39.17, 'max': 42.27} | rms 0.05482
+[int4_allgraph_depthq] {'n': 100, 'mean': 32.74, 'p50': 32.75, 'p95': 34.35, 'max': 35.81} | rms 0.05482
+tokens: 150 frames | frames equal 100.0% | per-token 100.00%
+audio: maxdiff 0.000000 | rel 0.00e+00
+{
+  "normal": {
+    "n": 100,
+    "mean": 37.51,
+    "p50": 37.62,
+    "p95": 39.17,
+    "max": 42.27
+  },
+  "all_graph": {
+    "n": 100,
+    "mean": 32.74,
+    "p50": 32.75,
+    "p95": 34.35,
+    "max": 35.81
+  },
+  "warm_frames": 50,
+  "frames": 150,
+  "tokens_equal_pct": 100.0,
+  "audio_maxdiff": 0.0,
+  "encoder_code_mismatch": 0,
+  "vram_allocated_gb": 6.33,
+  "vram_peak_reserved_gb": 6.68
+}
