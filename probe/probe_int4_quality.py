@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 N_FRAMES = 40
 STYLE = [646, 985, 132, 124] + [-1] * 8
 ROLE = 3
@@ -42,7 +42,7 @@ def main():
     dtype = torch.bfloat16
     torch.cuda.init()
 
-    wav, sr = sf.read(str(ROOT / "input.wav"), dtype="float32")
+    wav, sr = sf.read(str(ROOT / "audio" / "input.wav"), dtype="float32")
     assert sr == 48000
 
     t0 = time.perf_counter()
@@ -223,7 +223,7 @@ def main():
         "vram_allocated_gb": round(torch.cuda.memory_allocated() / 1e9, 2),
     }
     log(json.dumps(res, indent=2))
-    with open(ROOT / "results_int4_quality.json", "w", encoding="utf-8") as f:
+    with open(ROOT / "results" / "results_int4_quality.json", "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2)
 
 

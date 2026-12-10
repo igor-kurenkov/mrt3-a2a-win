@@ -13,7 +13,7 @@ from host.verify_exact import reset_eager  # noqa: E402
 
 import soundfile as sf  # noqa: E402
 
-wav, sr = sf.read(str(ROOT / "input.wav"), dtype="float32")
+wav, sr = sf.read(str(ROOT / "audio" / "input.wav"), dtype="float32")
 rt = RealtimeEngine(mode=sys.argv[1] if len(sys.argv) > 1 else "quality")
 N = int(sys.argv[2]) if len(sys.argv) > 2 else 60
 

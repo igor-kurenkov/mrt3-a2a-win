@@ -1,10 +1,10 @@
 """Windows host CLI.
 
   python -m host.app list
-  python -m host.app render --input input.wav --output out_host.wav --mode quality
+  python -m host.app render --input audio/input.wav --output out/out_host.wav --mode quality
   python -m host.app live --out 20 --in 23 --seconds 60
-  python -m host.app live --out 20 --input-wav input.wav --seconds 60   (no mic)
-  python -m host.app live --null --input-wav input.wav --seconds 30     (no driver)
+  python -m host.app live --out 20 --input-wav audio/input.wav --seconds 60   (no mic)
+  python -m host.app live --null --input-wav audio/input.wav --seconds 30     (no driver)
   python -m host.app latency --out 20 --in 23 --seconds 6
 """
 from __future__ import annotations
@@ -59,7 +59,7 @@ def cmd_render(args) -> None:
     sf.write(args.output, out, SAMPLE_RATE, subtype="FLOAT" if args.float else "PCM_16")
     print(f"[render] wrote {args.output} ({n * FRAME / SAMPLE_RATE:.1f}s)")
     print(f"[render] step {describe(lat[args.warm:])}")
-    write_json(ROOT / f"results_host_render_{args.mode}.json",
+    write_json(ROOT / "results" / f"results_host_render_{args.mode}.json",
                {"mode": args.mode, "frames": n, "step": describe(lat[args.warm:]),
                 "vram": eng.vram})
 
@@ -210,7 +210,7 @@ def cmd_live(args) -> None:
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     tag = "null" if args.null else "wasapi"
-    path = ROOT / f"results_host_live_{args.mode}_{tag}_{stamp}.json"
+    path = ROOT / "results" / f"results_host_live_{args.mode}_{tag}_{stamp}.json"
     write_json(path, res)
     print(json.dumps({k: res[k] for k in
                       ("steps", "estimate", "underrun_frames", "overrun_frames",
@@ -298,8 +298,8 @@ def cmd_latency(args) -> None:
     print(f"[latency] round trip: n={d.size} mean {d.mean():.1f} ms "
           f"median {np.median(d):.1f} std {d.std():.1f} "
           f"min {d.min():.1f} max {d.max():.1f}", flush=True)
-    sf.write(str(ROOT / "latency_rec.wav"), rec, sr, subtype="FLOAT")
-    write_json(ROOT / "results_host_loopback.json", {
+    sf.write(str(ROOT / "out" / "latency_rec.wav"), rec, sr, subtype="FLOAT")
+    write_json(ROOT / "results" / "results_host_loopback.json", {
         "out": device_label(out_dev), "in": device_label(in_dev),
         "round_trip_ms": {"n": int(d.size), "mean": round(float(d.mean()), 2),
                           "median": round(float(np.median(d)), 2),
@@ -322,8 +322,8 @@ def main() -> None:
     p.set_defaults(fn=cmd_list)
 
     p = sub.add_parser("render")
-    p.add_argument("--input", default=str(ROOT / "input.wav"))
-    p.add_argument("--output", default=str(ROOT / "out_host.wav"))
+    p.add_argument("--input", default=str(ROOT / "audio" / "input.wav"))
+    p.add_argument("--output", default=str(ROOT / "out" / "out_host.wav"))
     p.add_argument("--mode", default="quality", choices=["quality", "lowlatency"])
     p.add_argument("--frames", type=int, default=0)
     p.add_argument("--warm", type=int, default=20)

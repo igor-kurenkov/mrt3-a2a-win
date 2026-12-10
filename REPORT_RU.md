@@ -100,7 +100,7 @@ Teacher-forced на 40 кадрах реального аудио, сравне�
 - Это совпадение с bf16, а не абсолютная «правильность» нот.
 - Свободный прогон расходится (6.6% совпадения) — нормально для хаотической авторегрессии; поэтому метрика teacher-forced.
 - y-cos 0.9962 в обоих случаях: depth не влияет на выход big-модели, но заметно влияет на распределение токенов.
-- Слушать: `out_bf16.wav` (эталон), `out_int4_allgraph.wav` (quality), `out_int4_allgraph_depthq.wav` (depth-int4).
+- Слушать: `audio/out_bf16.wav` (эталон), `audio/out_int4_allgraph.wav` (quality), `audio/out_int4_allgraph_depthq.wav` (depth-int4).
 
 ## 6. Windows-хост: реализовано и проверено
 
@@ -156,9 +156,9 @@ Teacher-forced на 40 кадрах реального аудио, сравне�
 - `mrt3-probe/host/` — Windows-хост: `engine_rt.py` (один CUDA-граф),
   `audio_io.py` (WASAPI/MMCSS), `app.py` (CLI `list/render/live/latency`),
   `rings.py`, `metrics.py`, `verify_exact.py`; план и цифры — `host/PLAN.md`.
-- `mrt3-probe/probe_int4_allgraph.py` — финальный пайплайн (env: `DEPTH_INT4`, `FRAMES`, `WARM`, `PROFILE`).
-- `results_int4_allgraph.json`, `results_int4_allgraph_depthq.json`, `results_stages_int4_allgraph_prof.json`, `results_stages_int4_allgraph_depthq_prof.json`.
-- `results_host_exact_quality.json`, `results_host_live_*.json` — exactness и
+- `mrt3-probe/probe/probe_int4_allgraph.py` — финальный пайплайн (env: `DEPTH_INT4`, `FRAMES`, `WARM`, `PROFILE`).
+- `results/results_int4_allgraph.json`, `results/results_int4_allgraph_depthq.json`, `results/results_stages_int4_allgraph_prof.json`, `results/results_stages_int4_allgraph_depthq_prof.json`.
+- `results/results_host_exact_quality.json`, `results/results_host_live_*.json` — exactness и
   live-сессии хоста.
-- `out_bf16.wav`, `out_int4_allgraph.wav`, `out_int4_allgraph_depthq.wav`, `input.wav`.
-- Логи: `probe_int4*.log`, `host_verify_exact.log`.
+- `audio/out_bf16.wav`, `audio/out_int4_allgraph.wav`, `audio/out_int4_allgraph_depthq.wav`, `audio/input.wav`.
+- Логи: `logs/probe_int4*.log`, `logs/host_verify_exact.log`.

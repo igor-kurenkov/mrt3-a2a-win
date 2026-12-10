@@ -51,7 +51,7 @@ def main() -> None:
 
     import soundfile as sf
 
-    wav, sr = sf.read(str(ROOT / "input.wav"), dtype="float32")
+    wav, sr = sf.read(str(ROOT / "audio" / "input.wav"), dtype="float32")
     assert sr == 48000 and wav.ndim == 2
 
     rt = RealtimeEngine(weights_dir=args.weights, mode=args.mode, prefill=args.prefill)
@@ -95,10 +95,10 @@ def main() -> None:
     eq = (tok_e[:m] == tok_g[:m])
     same_frames = int(eq.all(axis=(1, 2)).sum())
 
-    sf.write(str(ROOT / f"out_host_eager_{args.mode}.wav"), out_e, 48000, subtype="FLOAT")
-    sf.write(str(ROOT / f"out_host_graph_{args.mode}.wav"), out_g, 48000, subtype="FLOAT")
+    sf.write(str(ROOT / "out" / f"out_host_eager_{args.mode}.wav"), out_e, 48000, subtype="FLOAT")
+    sf.write(str(ROOT / "out" / f"out_host_graph_{args.mode}.wav"), out_g, 48000, subtype="FLOAT")
 
-    ref_path = ROOT / ("out_int4_allgraph_depthq.wav" if args.mode == "lowlatency"
+    ref_path = ROOT / "audio" / ("out_int4_allgraph_depthq.wav" if args.mode == "lowlatency"
                        else "out_int4_allgraph.wav")
     ref_note = None
     if ref_path.exists():
@@ -128,7 +128,7 @@ def main() -> None:
         "vram": rt.vram,
     }
     print(json.dumps(res, indent=2), flush=True)
-    (ROOT / f"results_host_exact_{args.mode}.json").write_text(
+    (ROOT / "results" / f"results_host_exact_{args.mode}.json").write_text(
         json.dumps(res, indent=2), encoding="utf-8")
 
 

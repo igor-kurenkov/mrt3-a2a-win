@@ -64,15 +64,15 @@ $py = "..\mrt3-probe-cu130\.venv\Scripts\python.exe"
 
 # quality: big int4, depth bf16, все графы
 $env:DEPTH_INT4="0"; $env:FRAMES="300"; $env:WARM="100"
-& $py probe_int4_allgraph.py
+& $py probe\probe_int4_allgraph.py
 
 # low-latency: big + depth int4
 $env:DEPTH_INT4="1"
-& $py probe_int4_allgraph.py
+& $py probe\probe_int4_allgraph.py
 
 # живой драйвер: устройства и 30-секундная сессия
 & $py -m host.app list
-& $py -m host.app live --out 22 --input-wav input.wav --seconds 30 `
+& $py -m host.app live --out 22 --input-wav audio\input.wav --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 3
 ```
 
@@ -81,19 +81,23 @@ $env:DEPTH_INT4="1"
 ## Структура
 
 ```
-probe_int4_allgraph.py   финальный пайплайн (int4 + все CUDA-графы)
-probe_int4_quality.py    teacher-forced качество int4 vs bf16
-probe_int4_enc.py        интеграция графа энкодера
-probe_dec_graph_safe.py  отладка graph-safe декодера
-qbench*.py               микробенчмарки ядер int8/FP8/int4
+audio/                   input.wav + 3 эталонных WAV (слушать)
 code/mrt3_torch/         PyTorch-порт модели
 host/                    Windows-хост: engine_rt, audio_io, app, rings, metrics
-results*.json            сырые замеры
-out_*.wav                эталон и результаты (слушать)
+host/PLAN.md             архитектура и цифры хоста
+logs/                    логи прогонов
+out/                     сгенерированные файлы (в git не входят)
+probe/                   probe_*.py, qbench*.py, download.py
+results/                 сырые JSON-замеры и покадровые задержки
 REPORT_RU.md             полный отчёт (русский)
 HANDOFF.md               передача контекста: решения, грабли, итоги хоста
-host/PLAN.md             архитектура и цифры хоста
 ```
+
+`probe/probe_int4_allgraph.py` — финальный пайплайн (int4 + все CUDA-графы);
+`probe/probe_int4_quality.py` — teacher-forced качество int4 vs bf16;
+`probe/qbench*.py` — микробенчмарки ядер int8/FP8/int4.
+Скрипты пишут результаты в `results/`, аудио — в `out/` (оба пути от корня
+репозитория, поэтому запускать можно из любого каталога).
 
 ## Документы
 

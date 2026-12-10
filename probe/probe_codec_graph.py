@@ -16,7 +16,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def log(*args):
@@ -42,7 +42,7 @@ def main():
 
     dev = "cuda"
     torch.cuda.init()
-    wav, sr = sf.read(str(ROOT / "input.wav"), dtype="float32")
+    wav, sr = sf.read(str(ROOT / "audio" / "input.wav"), dtype="float32")
     assert sr == 48000
 
     model, enc, dec, quant = load_models(str(ROOT / "weights"), device=dev, dtype=torch.bfloat16)

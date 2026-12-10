@@ -52,7 +52,7 @@ WASAPI exclusive / shared (PortAudio)        48 kHz, stereo, float32, block 480 
 
 - аудио: **maxdiff 0.0**, rel 0.0 (300 кадров, побитово);
 - токены: **100%** совпадение (все 12 кодбуков, все кадры);
-- ссылка `out_int4_allgraph.wav`: maxdiff 3.05e-05 = ровно 1 LSB PCM16;
+- ссылка `audio/out_int4_allgraph.wav`: maxdiff 3.05e-05 = ровно 1 LSB PCM16;
 - VRAM 6.48 GB allocated / 6.95 peak reserved.
 
 Разброс p50 33→39 мс — это фоновая нагрузка на CPU и клоки GPU, не изменение

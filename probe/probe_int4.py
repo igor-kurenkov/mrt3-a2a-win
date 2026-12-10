@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def log(*args):
@@ -42,7 +42,7 @@ def main():
     dev = "cuda"
     torch.cuda.init()
 
-    wav, sr = sf.read(str(ROOT / "input.wav"), dtype="float32")
+    wav, sr = sf.read(str(ROOT / "audio" / "input.wav"), dtype="float32")
     assert sr == 48000
 
     t0 = time.perf_counter()
@@ -69,7 +69,7 @@ def main():
                 toks.append(eng.s_frame[0].cpu().numpy().copy())
             outs.append(out)
         out = np.concatenate(outs)
-        sf.write(str(ROOT / f"out_{tag}.wav"), out, 48000)
+        sf.write(str(ROOT / "out" / f"out_{tag}.wav"), out, 48000)
         log(f"[{tag}] per-frame: {stats(lat[12:])} | rms {np.sqrt(np.mean(out.astype(np.float64) ** 2)):.4f}")
         return lat, np.asarray(toks), out
 
@@ -219,7 +219,7 @@ def main():
         "vram_allocated_gb": round(torch.cuda.memory_allocated() / 1e9, 2),
         "vram_peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2),
     }
-    with open(ROOT / "results_int4.json", "w", encoding="utf-8") as f:
+    with open(ROOT / "results" / "results_int4.json", "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2)
     log(json.dumps(res, indent=2))
 

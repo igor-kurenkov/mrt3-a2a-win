@@ -21,7 +21,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def log(*args):
@@ -154,7 +154,7 @@ def main():
     SpectroStreamDecoder.decode_streaming = decode_streaming
 
     # ---------------- real code frames ----------------
-    wav, sr = sf.read(str(ROOT / "input.wav"), dtype="float32")
+    wav, sr = sf.read(str(ROOT / "audio" / "input.wav"), dtype="float32")
     assert sr == 48000
     with torch.no_grad():
         feat = enc.forward_features(torch.from_numpy(wav[: 12 * 1920]).to(dev)[None])
@@ -262,7 +262,7 @@ def main():
         "graph_vs_eager_rel": float(d.norm() / audio_e.float().norm()),
         "state_keys": len(st_g),
     }
-    with open(ROOT / "results_dec_graph.json", "w", encoding="utf-8") as f:
+    with open(ROOT / "results" / "results_dec_graph.json", "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2)
     log(json.dumps(res, indent=2))
 

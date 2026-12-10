@@ -17,7 +17,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 STYLE = [646, 985, 132, 124] + [-1] * 8
 ROLE = 3
 PREFILL = 11
@@ -61,7 +61,7 @@ def main():
     dtype = torch.bfloat16
     torch.cuda.init()
 
-    wav, sr = sf.read(str(ROOT / "input.wav"), dtype="float32")
+    wav, sr = sf.read(str(ROOT / "audio" / "input.wav"), dtype="float32")
     assert sr == 48000
 
     t0 = time.perf_counter()
@@ -367,7 +367,7 @@ def main():
             chunks.append(out)
             toks.append(eng.s_frame[0].cpu().numpy().copy())
         out = np.concatenate(chunks)
-        sf.write(str(ROOT / f"out_{tag}.wav"), out, 48000)
+        sf.write(str(ROOT / "out" / f"out_{tag}.wav"), out, 48000)
         log(f"[{tag}] {stats(lat[WARM:])} | rms {np.sqrt(np.mean(out.astype(np.float64) ** 2)):.5f}")
         return lat, out, np.stack(toks)
 
@@ -403,10 +403,10 @@ def main():
         "vram_peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2),
     }
     log(json.dumps(res, indent=2))
-    with open(ROOT / f"results_{tag}.json", "w", encoding="utf-8") as f:
+    with open(ROOT / "results" / f"results_{tag}.json", "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2)
     if os.environ.get("LAT_DUMP", "0") == "1":
-        with open(ROOT / f"lat_{tag}.json", "w", encoding="utf-8") as f:
+        with open(ROOT / "results" / f"lat_{tag}.json", "w", encoding="utf-8") as f:
             json.dump({"normal": [round(x, 3) for x in lat_n],
                        "all_graph": [round(x, 3) for x in lat_g]}, f)
 
@@ -457,7 +457,7 @@ def main():
         parts = {"enc": stats(enc), "lm": stats(lm), "dec": stats(dec),
                  "d2h": stats(out_ms), "gpu_total": stats(tot)}
         log("stage breakdown: " + json.dumps(parts))
-        with open(ROOT / f"results_stages_{tag}.json", "w", encoding="utf-8") as f:
+        with open(ROOT / "results" / f"results_stages_{tag}.json", "w", encoding="utf-8") as f:
             json.dump(parts, f, indent=2)
 
 

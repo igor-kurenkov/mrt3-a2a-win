@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def log(*args):
@@ -147,7 +147,7 @@ def main():
     log(f"[encoder eager] 12-frame window: {mse_eager:.2f} ms")
     r["encoder_eager_12f_ms"] = round(mse_eager, 2)
 
-    with open(ROOT / "results2.json", "w", encoding="utf-8") as f:
+    with open(ROOT / "results" / "results2.json", "w", encoding="utf-8") as f:
         json.dump(r, f, indent=2, ensure_ascii=False)
     log("saved results2.json")
 

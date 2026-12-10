@@ -40,28 +40,19 @@ Quality-режим на этой машине маргинален (35–39 мс
 mrt3-probe/
   REPORT_RU.md                  итоговый отчёт (русский, с цифрами)
   HANDOFF.md                    этот файл
-  host/                         Windows-хост: engine_rt, audio_io, app, rings, metrics
-  host/PLAN.md                  план, архитектура и результаты хоста
-  probe_int4_allgraph.py        ФИНАЛЬНЫЙ пайплайн: int4 big + все графы
-  probe_int4_quality.py         teacher-forced качество int4 vs bf16
-  probe_int4_enc.py             интеграция графа энкодера
-  probe_dec_graph_safe.py       отладка graph-safe декодера
-  probe_int4.py / probe.py      ранние замеры (bf16, int4, breakdown)
-  qbench*.py                    микробенчмарки ядер (int8/FP8/int4)
-  results*.json                 сырые цифры (см. раздел 3)
-  results_host_*.json           метрики хоста: exactness, live, null-прогоны
-  lat_int4_allgraph*.json       покадровые задержки (300 кадров)
-  probe_int4_*.log              логи прогонов
-  input.wav                     8.0 s, 48 kHz stereo — вход
-  out_bf16.wav                  эталон bf16 (3.2 s)
-  out_int4_allgraph.wav         quality-режим (12 s)
-  out_int4_allgraph_depthq.wav  low-latency (12 s)
+  audio/                        input.wav + 3 эталонных WAV (слушать)
   code/mrt3_torch/              PyTorch-порт модели (НЕ менять без причины)
     engine.py                   A2AEngine: state, process, capture, _lm_step
     mrt3.py                     Dense, Attention, depth_logits_step
     spectrostream.py            streaming decoder + _s_istft + state dict
     spectrostream_encoder.py    stft_forward, forward_features, rvq_encode
     convert.py                  конвертация весов
+  host/                         Windows-хост: engine_rt, audio_io, app, rings, metrics
+  host/PLAN.md                  план, архитектура и результаты хоста
+  logs/                         логи прогонов
+  out/                          сгенерированные файлы (в git не входят)
+  probe/                        probe_*.py, qbench*.py, download.py
+  results/                      сырые JSON и покадровые задержки
   weights/                      НЕ В РЕПО (см. раздел 2)
   .venv/                        НЕ В РЕПО
 ```
@@ -88,15 +79,15 @@ $py = "C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\p
 
 # quality-режим (big int4, depth bf16), 200 измеренных кадров из 300
 $env:DEPTH_INT4="0"; $env:FRAMES="300"; $env:WARM="100"; $env:LAT_DUMP="1"
-& $py probe_int4_allgraph.py
+& $py probe\probe_int4_allgraph.py
 
 # low-latency (big+depth int4)
 $env:DEPTH_INT4="1"
-& $py probe_int4_allgraph.py
+& $py probe\probe_int4_allgraph.py
 
 # разбивка по стадиям (CUDA events)
 $env:DEPTH_INT4="0"; $env:FRAMES="120"; $env:WARM="100"; $env:PROFILE="1"
-& $py probe_int4_allgraph.py
+& $py probe\probe_int4_allgraph.py
 ```
 
 Ожидаемо (~3 c на загрузку, ~40 c на прогон):
@@ -113,14 +104,14 @@ $env:DEPTH_INT4="0"; $env:FRAMES="120"; $env:WARM="100"; $env:PROFILE="1"
 
 | Файл | Что внутри |
 |---|---|
-| `results_int4_allgraph.json` | quality: normal vs all_graph, VRAM, bit-exactness |
-| `results_int4_allgraph_depthq.json` | то же для big+depth int4 |
-| `results_stages_int4_allgraph_prof.json` | enc/lm/dec/d2h/gpu_total (p50/p95/p99/max) |
-| `results_stages_int4_allgraph_depthq_prof.json` | то же, depth-int4: LM 26.12 → 20.29 |
-| `results_int4_quality.json` | teacher-forced top-1/top-5/KL/y-cos |
-| `results_int4_enc.json` | интеграция графа энкодера |
-| `results_int4.json`, `results.json` | ранние int4 / bf16 baseline |
-| `lat_int4_allgraph.json`, `lat_int4_allgraph_depthq.json` | покадровые задержки |
+| `results/results_int4_allgraph.json` | quality: normal vs all_graph, VRAM, bit-exactness |
+| `results/results_int4_allgraph_depthq.json` | то же для big+depth int4 |
+| `results/results_stages_int4_allgraph_prof.json` | enc/lm/dec/d2h/gpu_total (p50/p95/p99/max) |
+| `results/results_stages_int4_allgraph_depthq_prof.json` | то же, depth-int4: LM 26.12 → 20.29 |
+| `results/results_int4_quality.json` | teacher-forced top-1/top-5/KL/y-cos |
+| `results/results_int4_enc.json` | интеграция графа энкодера |
+| `results/results_int4.json`, `results/results.json` | ранние int4 / bf16 baseline |
+| `results/lat_int4_allgraph.json`, `results/lat_int4_allgraph_depthq.json` | покадровые задержки |
 
 Ключевые цифры:
 - bf16 baseline: process 56.6/58.1 мс; LM 42.5, enc 7.1, dec 8.4; VRAM 4.93/6.19.
@@ -172,7 +163,7 @@ gs=32 лучший по качеству; 64/128 чуть хуже и не бы�
 
 ### 6.1. Что уже есть
 
-`probe_int4_allgraph.py` содержит рабочий поток обработки одного кадра:
+`probe/probe_int4_allgraph.py` содержит рабочий поток обработки одного кадра:
 эмуляция входа → `g_enc.replay()` → установка `eng.s_cond`/`s_forced` →
 `eng.graph.replay()` → `g_dec.replay()` → копирование аудио на CPU.
 Это эталон. Хост = обёртка вокруг него, но **без per-frame numpy и без
@@ -233,7 +224,7 @@ gs=32 лучший по качеству; 64/128 чуть хуже и не бы�
 
 ### 6.5. Порядок работ
 
-1. **Headless-цикл без аудио** — вынести шаг из `probe_int4_allgraph.py` в
+1. **Headless-цикл без аудио** — вынести шаг из `probe/probe_int4_allgraph.py` в
    `host/engine_rt.py` с GPU-кольцевым буфером (без numpy per-frame).
    Проверить: те же 34 мс и bit-exact vs probe.
 2. **Loopback-харнесс** (файлы → ring → файлы), замерить, что ring не добавляет
@@ -274,7 +265,7 @@ gs=32 лучший по качеству; 64/128 чуть хуже и не бы�
 - Оценка сквозной задержки: **175 мс** (mic) / **193 мс** (wav) с учётом
   очереди, одного алгоритмического кадра и драйверов.
 - Bit-exactness после выноса в `engine_rt`: 300 кадров, audio maxdiff 0.0,
-  токены 100% (`results_host_exact_quality.json`).
+  токены 100% (`results/results_host_exact_quality.json`).
 - VRAM 6.48 GB allocated / 6.95 peak reserved, стабильно 30 с.
 
 Запуск:
@@ -284,7 +275,7 @@ $py = "C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\p
 $env:PYTHONPATH = "C:\Users\igork\Documents\Default Project\mrt3-probe"
 
 & $py -m host.app list
-& $py -m host.app live --out 22 --input-wav input.wav --seconds 30 `
+& $py -m host.app live --out 22 --input-wav audio\input.wav --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 3
 & $py -m host.app live --out 22 --in 23 --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 4

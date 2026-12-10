@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from huggingface_hub import snapshot_download, hf_hub_download
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 REPO = "magenta-community/magenta-realtime-3"
 
 code = snapshot_download(REPO, allow_patterns=["mrt3_torch/*"], local_dir=str(ROOT / "code"))

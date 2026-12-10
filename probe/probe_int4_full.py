@@ -1,8 +1,7 @@
-"""int4 LM + graphed encoder + eager decoder, verified against the normal path.
+"""Full int4 pipeline: graphed encoder + int4 LM graph + graphed decoder.
 
-Both paths get the same 12-frame zero-padded window at the first frame and
-the same fresh decoder state, so if the encoder graph is exact the generated
-codes, tokens and audio must match the normal int4 path sample for sample.
+Measures real end-to-end per-frame latency with all three stages captured,
+and saves the generated audio for listening.
 """
 import os
 
@@ -17,10 +16,9 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 STYLE = [646, 985, 132, 124] + [-1] * 8
 ROLE = 3
-PREFILL = 11
 
 
 def log(*args):
@@ -49,13 +47,15 @@ def main():
     dtype = torch.bfloat16
     torch.cuda.init()
 
-    wav, sr = sf.read(str(ROOT / "input.wav"), dtype="float32")
+    wav, sr = sf.read(str(ROOT / "audio" / "input.wav"), dtype="float32")
     assert sr == 48000
 
+    t0 = time.perf_counter()
     model, enc, dec, quant = load_models(str(ROOT / "weights"), device=dev, dtype=dtype)
     torch.cuda.synchronize()
+    log(f"load: {time.perf_counter() - t0:.1f} s | allocated {torch.cuda.memory_allocated() / 1e9:.2f} GB")
 
-    # ---- int4 big transformer ----
+    # ---- int4 big transformer (fixed o-projection orientation) ----
     GS = 32
     def pack(w_io):
         wq, sz = groupwise_affine_quantize_tensor(w_io.t().contiguous(), 4, GS, dtype)
@@ -70,7 +70,7 @@ def main():
             packed, sz = pack(getattr(a, name).reshape(d, -1))
             setattr(a, f"_{name}4", packed)
             setattr(a, f"_{name}s4", sz)
-        packed, sz = pack(a.o.reshape(d, -1).t())
+        packed, sz = pack(a.o.reshape(d, -1).t())  # o is [out, in]
         a._o4, a._os4 = packed, sz
 
     for blk in list(model.encoder_layers) + list(model.temporal_layers):
@@ -115,14 +115,15 @@ def main():
     Dense.forward = dense_fwd
     Attention.proj = proj_fwd
     Attention.out = out_fwd
+    torch.cuda.synchronize()
+    log(f"quantized | allocated {torch.cuda.memory_allocated() / 1e9:.2f} GB")
 
     eng = A2AEngine(model, enc, dec, quant, use_graph=True)
     eng.set_controls(style=STYLE, role=ROLE, top_k=1, seed=0)
     eng.capture()
-    torch.cuda.synchronize()
-    log(f"int4 LM graph captured | allocated {torch.cuda.memory_allocated() / 1e9:.2f} GB")
+    log(f"LM graph captured | allocated {torch.cuda.memory_allocated() / 1e9:.2f} GB")
 
-    # ---- encoder graph ----
+    # ---- patch STFT window: cache on GPU instead of CPU->GPU every call ----
     win = torch.from_numpy(se._hann_window(se.FRAME_LENGTH)).to(dev, torch.float32)
     fl, fs = se.FRAME_LENGTH, se.FRAME_STEP
 
@@ -139,10 +140,12 @@ def main():
 
     se.stft_forward = stft_fixed
 
+    # ---- encoder graph ----
     win_buf = torch.zeros(1, ENCODER_WINDOW * FRAME, 2, device=dev)
-    win_buf[0, -3 * FRAME:] = torch.from_numpy(wav[: 3 * FRAME]).to(dev)
-    feat_e = enc.forward_features(win_buf)
-    codes_e = rvq_encode(feat_e, quant, 8)
+    win_buf[0, -5 * FRAME:] = torch.from_numpy(
+        np.concatenate([wav[i * FRAME:(i + 1) * FRAME] for i in range(5)])).to(dev)
+    feat_eager = enc.forward_features(win_buf)
+    codes_eager = rvq_encode(feat_eager, quant, 8)
     torch.cuda.synchronize()
 
     s = torch.cuda.Stream()
@@ -157,32 +160,27 @@ def main():
         feat_g = enc.forward_features(win_buf)
         codes_g = rvq_encode(feat_g, quant, 8)
     torch.cuda.synchronize()
-    g_enc.replay()
-    torch.cuda.synchronize()
-    d = (feat_g - feat_e).abs()
-    enc_mismatch = int((codes_g != codes_e).sum())
-    log(f"encoder graph verified: maxdiff {d.max().item():.2e}"
-        f" | codes mismatch {enc_mismatch}/{codes_g.numel()}")
+    feat_diff = (feat_g - feat_eager).abs()
+    code_diff = int((codes_g != codes_eager).sum())
+    log(f"encoder graph: feat maxdiff {feat_diff.max().item():.2e}"
+        f" | rel {feat_diff.norm().item() / feat_eager.norm().item():.2e}"
+        f" | code mismatch {code_diff}/{codes_g.numel()}")
 
-    # ---- normal path (eager encoder, int4 LM, eager decoder) ----
+    # ---- run order: eager-codec A/B first, then capture the decoder ----
     eng._refresh()
+    roll = np.zeros((0, 2), np.float32)
 
-    def setup(prefill):
-        torch.manual_seed(0)
+    def run(fn, frames, tag, reset_roll=False):
+        nonlocal roll
         for v in eng.state.values():
             v.zero_()
         eng.frames_generated = 0
-        eng.frames_in = prefill
-        eng.window = torch.zeros(prefill * FRAME, 2, device=dev)
+        eng.frames_in = 0
+        eng.window = torch.zeros(0, 2, device=dev)
         eng.out_fifo = np.zeros((0, 2), np.float32)
-        eng.dec_state = {}
-
-    def run(fn, frames, tag, prefill=0, reset_roll=False):
-        nonlocal roll
-        setup(prefill)
         if reset_roll:
-            roll = np.zeros((prefill * FRAME, 2), np.float32)
-        lat, chunks, toks = [], [], []
+            roll = np.zeros((0, 2), np.float32)
+        lat, chunks = [], []
         for i in range(frames):
             fr = wav[(i * FRAME) % (wav.shape[0] - FRAME):][:FRAME]
             torch.cuda.synchronize()
@@ -191,60 +189,72 @@ def main():
             torch.cuda.synchronize()
             lat.append((time.perf_counter() - t0) * 1e3)
             chunks.append(out)
-            toks.append(eng.s_frame[0].cpu().numpy().copy())
         out = np.concatenate(chunks)
-        sf.write(str(ROOT / f"out_{tag}.wav"), out, 48000)
-        log(f"[{tag}] {stats(lat[16:])} | rms {np.sqrt(np.mean(out.astype(np.float64) ** 2)):.5f}")
-        return lat, out, np.stack(toks)
+        sf.write(str(ROOT / "out" / f"out_{tag}.wav"), out, 48000)
+        log(f"[{tag}] {stats(lat[16:])} | rms {np.sqrt(np.mean(out.astype(np.float64) ** 2)):.4f}")
+        return lat, out
 
-    lat_n, out_n, tok_n = run(eng.process, 60, "int4_enc_norm", prefill=PREFILL)
+    lat_ref, out_ref = run(eng.process, 60, "int4_norm")
 
-    # ---- fast path: encoder graph + eager decoder ----
-    roll = np.zeros((0, 2), np.float32)
+    # ---- decoder graph (reads eng.s_frame directly) ----
+    eng.reset()
+    dummy = torch.zeros(1, 1, 256, device=dev, dtype=quant.dtype)
+    for _ in range(3):
+        dec.decode_streaming(dummy, eng.dec_state)
+    torch.cuda.synchronize()
+    s.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(s):
+        for _ in range(2):
+            dec.decode_streaming(dummy, eng.dec_state)
+    torch.cuda.current_stream().wait_stream(s)
 
-    def process_enc_graph(frame):
+    def dec_body():
+        raw = (eng.s_frame[:1] - model.cfg.num_reserved_tokens) % model.cfg.codebook_size
+        emb = codes_to_embeddings(raw, quant)
+        return dec.decode_streaming(emb, eng.dec_state)
+
+    torch.cuda.synchronize()
+    g_dec = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(g_dec):
+        audio_g = dec_body()
+    torch.cuda.synchronize()
+    log(f"decoder graph: out {tuple(audio_g.shape)} | warm={eng.dec_state.get('_warm')}")
+
+    # Back to the zero state the eager path starts from.
+    for k, v in eng.dec_state.items():
+        if torch.is_tensor(v):
+            v.zero_()
+    eng.dec_state["_warm"] = 0
+
+    def process_fast(frame):
         nonlocal roll
         roll = np.concatenate([roll, frame])[-ENCODER_WINDOW * FRAME:]
         win_buf.zero_()
         win_buf[0, -roll.shape[0]:] = torch.from_numpy(roll).to(dev)
         g_enc.replay()
         eng.s_cond.copy_(eng.s_base)
-        eng.s_cond[:, 0, eng.audio_slice] = codes_g[0, -2] + eng.audio_offset
+        eng.s_cond[0, 0, eng.audio_slice] = codes_g[0, -2] + eng.audio_offset
         eng.s_forced.fill_(-1)
         eng.graph.replay()
-        raw = (eng.s_frame[:1] - model.cfg.num_reserved_tokens) % model.cfg.codebook_size
-        audio = eng.dec.decode_streaming(codes_to_embeddings(raw, eng.quant), eng.dec_state)
-        out = (audio[0].float() * OUTPUT_GAIN).cpu().numpy()
+        g_dec.replay()
+        out = (audio_g[0].float() * OUTPUT_GAIN).cpu().numpy()
         eng.out_fifo = np.concatenate([eng.out_fifo, out])
         if eng.out_fifo.shape[0] >= FRAME:
             y, eng.out_fifo = eng.out_fifo[:FRAME], eng.out_fifo[FRAME:]
             return y
         return np.zeros((FRAME, 2), np.float32)
 
-    lat_f, out_f, tok_f = run(process_enc_graph, 80, "int4_enc_graph", prefill=PREFILL, reset_roll=True)
-
-    n = min(len(out_n), len(out_f))
-    diff = np.abs(out_n[:n] - out_f[:n])
-    m = min(len(tok_n), len(tok_f))
-    eq = (tok_n[:m] == tok_f[:m])
-    frame_eq = eq.all(axis=1)
-    first_bad = int(np.argmin(frame_eq)) if not frame_eq.all() else -1
-    log(f"tokens: {m} frames | all-12 equal {frame_eq.mean() * 100:.1f}% | first mismatch {first_bad}"
-        f" | per-token {eq.mean() * 100:.2f}%")
-    log(f"audio match: maxdiff {diff.max():.6f} | rel {np.linalg.norm(diff) / max(1e-9, np.linalg.norm(out_n[:n])):.2e}")
+    lat_fast, out_fast = run(process_fast, 80, "int4_fast", reset_roll=True)
 
     res = {
-        "normal": stats(lat_n[16:]),
-        "encoder_graph": stats(lat_f[16:]),
-        "audio_maxdiff": round(float(diff.max()), 6),
-        "token_frames_equal_pct": round(float(frame_eq.mean() * 100), 1),
-        "first_token_mismatch_frame": first_bad,
-        "encoder_code_mismatch": enc_mismatch,
+        "int4_normal": stats(lat_ref[16:]),
+        "int4_fast": stats(lat_fast[16:]),
+        "encoder_code_mismatch": code_diff,
         "vram_allocated_gb": round(torch.cuda.memory_allocated() / 1e9, 2),
         "vram_peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2),
     }
     log(json.dumps(res, indent=2))
-    with open(ROOT / "results_int4_enc.json", "w", encoding="utf-8") as f:
+    with open(ROOT / "results" / "results_int4_full.json", "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2)
 
 

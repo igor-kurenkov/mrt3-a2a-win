@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def log(*args):
@@ -109,7 +109,7 @@ def main():
 
     # Input audio.
     wav = synth_loop(8.0)
-    sf.write(str(ROOT / "input.wav"), wav, 48000)
+    sf.write(str(ROOT / "audio" / "input.wav"), wav, 48000)
     log(f"input: {wav.shape[0] / 48000:.1f} s, peak {np.abs(wav).max():.3f}")
 
     # ---- load ----
@@ -148,7 +148,7 @@ def main():
             lat.append((time.perf_counter() - t0) * 1e3)
             chunks.append(out)
         out = np.concatenate(chunks)
-        sf.write(str(ROOT / f"out_{tag}.wav"), out, 48000)
+        sf.write(str(ROOT / "out" / f"out_{tag}.wav"), out, 48000)
         rms = float(np.sqrt(np.mean(out.astype(np.float64) ** 2)))
         peak = float(np.abs(out).max())
         log(f"[{tag}] per-frame ms: {stats(lat)} | out rms {rms:.4f} peak {peak:.3f}")
@@ -258,7 +258,7 @@ def main():
     log(f"peak VRAM: allocated {results['vram_peak_allocated_gb']} GB"
         f" | reserved {results['vram_peak_reserved_gb']} GB")
 
-    with open(ROOT / "results.json", "w", encoding="utf-8") as f:
+    with open(ROOT / "results" / "results.json", "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
     log("saved results.json")
 

@@ -7,15 +7,7 @@
 weights/
 code/.cache/
 
-# intermediate audio dumps (keep the 4 reference files)
-out_eager_*.wav
-out_graph_*.wav
-out_host_*.wav
-latency_rec.wav
-out_int4_norm*.wav
-out_int4_fast.wav
-out_int4_enc_*.wav
-out_int4_allgraph_*_norm.wav
-out_int4_allgraph_prof.wav
-out_int4_allgraph_depthq_prof*.wav
+# intermediate audio dumps (keep the 4 reference files in audio/)
+out/*
+!out/.gitkeep
 mix.wav
