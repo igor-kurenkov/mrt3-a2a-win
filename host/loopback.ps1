@@ -1,10 +1,10 @@
-# Кабельный loopback одной командой.
+# Cable loopback in one command.
 #
-#   .\host\loopback.ps1                        # 26 -> 27, 10 секунд
+#   .\host\loopback.ps1                        # 26 -> 27, 10 seconds
 #   .\host\loopback.ps1 -Out 29 -In 27 -Seconds 20
-#   .\host\loopback.ps1 -SimulateMs 100         # self-test без кабеля
+#   .\host\loopback.ps1 -SimulateMs 100         # self-test without a cable
 #
-# Устройства смотреть так:  python -m host.app list --all
+# List devices first:  python -m host.app list --all
 param(
     [string]$Out = "26",
     [string]$In = "27",

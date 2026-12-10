@@ -1,84 +1,86 @@
-# HANDOFF: MRT3 A2A на Windows / RTX 4060 Ti 16 GB
+# HANDOFF: MRT3 A2A on Windows / RTX 4060 Ti 16 GB
 
-Файл для новой сессии. Прочитай его целиком + `REPORT_RU.md`. Этого достаточно,
-чтобы продолжить без истории чата.
+A file for a new session. Read it in full plus `REPORT.md`. That is enough to
+continue without the chat history.
 
-Дата: 2026-12-10. Автор предыдущей сессии: агент + пользователь (igork).
+Date: 2026-12-10. Previous session: agent + user (igork).
 
 ---
 
 ## 0. TL;DR
 
-**Модель и минимальный Windows-хост работают.**
+**The model and the minimal Windows host both work.**
 
-MRT3 A2A (big + depth) на PyTorch/CUDA укладывается в реальное время на 4060 Ti:
+MRT3 A2A (big + depth) on PyTorch/CUDA fits into real time on a 4060 Ti:
 
-| Режим | p50 | p95 | p99 | max |
+| Mode | p50 | p95 | p99 | max |
 |---|---:|---:|---:|---:|
-| bf16, граф LM | 53.3 | 54.8 | — | 55.5 |
-| **int4 big, depth bf16, все графы** | **33.95** | **37.48** | **38.27** | **40.08** |
-| int4 big+depth, все графы | 28.19 | 29.46 | 29.97 | 31.11 |
+| bf16, LM graph | 53.3 | 54.8 | — | 55.5 |
+| **int4 big, depth bf16, all graphs** | **33.95** | **37.48** | **38.27** | **40.08** |
+| int4 big+depth, all graphs | 28.19 | 29.46 | 29.97 | 31.11 |
 
-Хост (WASAPI exclusive, 48 kHz stereo, block 480, MMCSS, SPSC-кольца) проверен
-30-секундными сессиями:
+The host (WASAPI exclusive, 48 kHz stereo, block 480, MMCSS, SPSC rings) was
+verified with 30-second sessions:
 
-- lowlatency, файл→выход, очередь 3 кадра: 30.2 / 33.7 мс, **0 underrun**;
-- lowlatency, микрофон→выход, очередь 4: 30.2 / 34.6 мс, **0 underrun/overrun**;
-- оценка сквозной задержки: **175 мс** (mic) / **193 мс** (файл) с драйверами.
+- lowlatency, file→output, queue of 3 frames: 30.2 / 33.7 ms, **0 underruns**;
+- lowlatency, microphone→output, queue 4: 30.2 / 34.6 ms, **0 underrun/overrun**;
+- end-to-end estimate: **175 ms** (mic) / **193 ms** (file), drivers included.
 
-Quality-режим на этой машине маргинален (35–39 мс p50 при фоновой нагрузке).
-Дальше: кабельный loopback (`host/LOOPBACK.md`: `.\host\loopback.ps1`),
-30-минутная сессия, вынос аудио-пути из Python.
-Реализация и цифры — §6.6, `host/PLAN.md`.
+Quality mode is marginal on this machine (35–39 ms p50 under background load).
+Next: cable loopback (`host/LOOPBACK.md`: `.\host\loopback.ps1`), a 30-minute
+session, moving the audio path out of Python.
+Implementation and numbers — §6.6, `host/PLAN.md`.
 
 ---
 
-## 1. Что где лежит
+## 1. What is where
 
-Рабочая папка: `C:\Users\igork\Documents\Default Project\mrt3-probe`
+Working directory: `C:\Users\igork\Documents\Default Project\mrt3-probe`
 
 ```
 mrt3-probe/
-  REPORT_RU.md                  итоговый отчёт (русский, с цифрами)
-  HANDOFF.md                    этот файл
-  audio/                        input.wav + 3 эталонных WAV (слушать)
-  code/mrt3_torch/              PyTorch-порт модели (НЕ менять без причины)
+  REPORT.md                     final report (with numbers)
+  HANDOFF.md                    this file
+  audio/                        input.wav + 3 reference WAVs (listening)
+  code/mrt3_torch/              PyTorch port (DO NOT change without a reason)
     engine.py                   A2AEngine: state, process, capture, _lm_step
     mrt3.py                     Dense, Attention, depth_logits_step
     spectrostream.py            streaming decoder + _s_istft + state dict
     spectrostream_encoder.py    stft_forward, forward_features, rvq_encode
-    convert.py                  конвертация весов
-  host/                         Windows-хост: engine_rt, audio_io, app, rings, metrics
-  host/PLAN.md                  план, архитектура и результаты хоста
-  logs/                         логи прогонов
-  out/                          сгенерированные файлы (в git не входят)
+    convert.py                  weight conversion
+  host/                         Windows host: engine_rt, audio_io, app, rings, metrics
+  host/PLAN.md                  host plan, architecture and results
+  logs/                         run logs
+  out/                          generated files (not in git)
   probe/                        probe_*.py, qbench*.py, download.py
-  results/                      сырые JSON и покадровые задержки
-  weights/                      НЕ В РЕПО (см. раздел 2)
-  .venv/                        НЕ В РЕПО
+  results/                      raw JSON and per-frame latencies
+  weights/                      NOT IN THE REPO (see section 2)
+  .venv/                        NOT IN THE REPO
 ```
 
-Окружения:
-- `C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv` — **рабочее**:
-  torch 2.14.1+cu130, torchao 0.18.0, CUDA 13.0. Все финальные цифры отсюда.
-- `C:\Users\igork\Documents\Default Project\mrt3-probe\.venv` — старое
-  (torch 2.11+cu128), только для истории.
+Environments:
+- `C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv` — **the
+  working one**: torch 2.14.1+cu130, torchao 0.18.0, CUDA 13.0. All final numbers
+  come from here.
+- `C:\Users\igork\Documents\Default Project\mrt3-probe\.venv` — old
+  (torch 2.11+cu128), kept for history only.
 
-Веса (4.5 ГБ, в git не кладём):
-- `weights/mrt3_base.safetensors` (4.30 ГБ) — big + depth
-- `weights/spectrostream.safetensors` (0.23 ГБ) — кодек
-- Источник: `magenta-community/magenta-realtime-3` на Hugging Face.
-  Код Apache-2.0, веса CC-BY-4.0 (нужна атрибуция; бренд Magenta использовать нельзя).
+Weights (4.5 GB, not committed):
+- `weights/mrt3_base.safetensors` (4.30 GB) — big + depth
+- `weights/spectrostream.safetensors` (0.23 GB) — codec
+- Source: `magenta-community/magenta-realtime-3` on Hugging Face.
+  Code Apache-2.0, weights CC-BY-4.0 (attribution required; the Magenta brand may
+  not be used).
 
 ---
 
-## 2. Как запустить (проверка, что всё живо)
+## 2. How to run (sanity check that everything is alive)
 
 ```powershell
 Set-Location "C:\Users\igork\Documents\Default Project\mrt3-probe"
 $py = "C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\python.exe"
 
-# quality-режим (big int4, depth bf16), 200 измеренных кадров из 300
+# quality mode (big int4, depth bf16), 200 measured frames out of 300
 $env:DEPTH_INT4="0"; $env:FRAMES="300"; $env:WARM="100"; $env:LAT_DUMP="1"
 & $py probe\probe_int4_allgraph.py
 
@@ -86,192 +88,193 @@ $env:DEPTH_INT4="0"; $env:FRAMES="300"; $env:WARM="100"; $env:LAT_DUMP="1"
 $env:DEPTH_INT4="1"
 & $py probe\probe_int4_allgraph.py
 
-# разбивка по стадиям (CUDA events)
+# per-stage breakdown (CUDA events)
 $env:DEPTH_INT4="0"; $env:FRAMES="120"; $env:WARM="100"; $env:PROFILE="1"
 & $py probe\probe_int4_allgraph.py
 ```
 
-Ожидаемо (~3 c на загрузку, ~40 c на прогон):
-`all_graph p50 ≈ 34` (quality) / `≈ 28` (depth), `tokens_equal_pct 100`,
-`audio_maxdiff 0.0`, `vram_allocated ≈ 6.3 GB`.
+Expected (~3 s to load, ~40 s per run): `all_graph p50 ≈ 34` (quality) / `≈ 28`
+(depth), `tokens_equal_pct 100`, `audio_maxdiff 0.0`, `vram_allocated ≈ 6.3 GB`.
 
-**Важно:** перед замером не запускай ничего параллельно. Фоновый CPU-процесс
-поднимал p95 с 37 до 54 мс. GPU должен выйти на клоки (525 → 2745 МГц):
-именно поэтому WARM=100.
+**Important:** do not run anything in parallel before measuring. A background CPU
+process raised p95 from 37 to 54 ms. The GPU must reach its clocks (525 → 2745
+MHz): that is why `WARM=100`.
 
 ---
 
-## 3. Сырые результаты
+## 3. Raw results
 
-| Файл | Что внутри |
+| File | Contents |
 |---|---|
 | `results/results_int4_allgraph.json` | quality: normal vs all_graph, VRAM, bit-exactness |
-| `results/results_int4_allgraph_depthq.json` | то же для big+depth int4 |
+| `results/results_int4_allgraph_depthq.json` | same for big+depth int4 |
 | `results/results_stages_int4_allgraph_prof.json` | enc/lm/dec/d2h/gpu_total (p50/p95/p99/max) |
-| `results/results_stages_int4_allgraph_depthq_prof.json` | то же, depth-int4: LM 26.12 → 20.29 |
+| `results/results_stages_int4_allgraph_depthq_prof.json` | same, depth-int4: LM 26.12 → 20.29 |
 | `results/results_int4_quality.json` | teacher-forced top-1/top-5/KL/y-cos |
-| `results/results_int4_enc.json` | интеграция графа энкодера |
-| `results/results_int4.json`, `results/results.json` | ранние int4 / bf16 baseline |
-| `results/lat_int4_allgraph.json`, `results/lat_int4_allgraph_depthq.json` | покадровые задержки |
+| `results/results_int4_enc.json` | encoder graph integration |
+| `results/results_int4.json`, `results/results.json` | early int4 / bf16 baselines |
+| `results/lat_int4_allgraph.json`, `results/lat_int4_allgraph_depthq.json` | per-frame latencies |
 
-Ключевые цифры:
-- bf16 baseline: process 56.6/58.1 мс; LM 42.5, enc 7.1, dec 8.4; VRAM 4.93/6.19.
-- Практическая полоса GPU: 186–189 ГБ/с (не 288 паспортных).
-- Разбивка quality (полные клоки): enc 2.78, LM 26.12, dec 4.69, D2H 0.19,
+Key numbers:
+- bf16 baseline: process 56.6/58.1 ms; LM 42.5, enc 7.1, dec 8.4; VRAM 4.93/6.19.
+- Practical GPU bandwidth: 186–189 GB/s (not the 288 on the spec sheet).
+- Quality breakdown (full clocks): enc 2.78, LM 26.12, dec 4.69, D2H 0.19,
   gpu_total 34.43.
-- Разбивка depth-int4: enc 2.76, LM 20.29, dec 4.70, D2H 0.16, total 28.16.
-- Качество big-int4 vs bf16: top-1 83.7%, top-5 0.85, KL 0.0272, y-cos 0.9962.
+- depth-int4 breakdown: enc 2.76, LM 20.29, dec 4.70, D2H 0.16, total 28.16.
+- Quality of big-int4 vs bf16: top-1 83.7%, top-5 0.85, KL 0.0272, y-cos 0.9962.
 - big+depth-int4: top-1 71.5%, top-5 0.734, KL 0.1087, y-cos 0.9962.
-- VRAM: 6.28–6.33 ГБ allocated, 6.63–6.68 ГБ reserved из 16.
+- VRAM: 6.28–6.33 GB allocated, 6.63–6.68 GB reserved out of 16.
 
 ---
 
-## 4. Принятые решения (не пересматривать без причины)
+## 4. Decisions taken (do not revisit without a reason)
 
-1. **Не портировать MLX.** `.mlxfn` не работает на CUDA, хост upstream — macOS-only.
-   База — PyTorch-порт `magenta-community/magenta-realtime-3` (token-exact с JAX).
+1. **Do not port MLX.** `.mlxfn` does not run on CUDA and the upstream host is
+   macOS-only. The base is the PyTorch port
+   `magenta-community/magenta-realtime-3` (token-exact with JAX).
 2. **Weight-only int4 (W4A16), group size 32**, `_weight_int4pack_mm` +
-   `torchao.groupwise_affine_quantize_tensor`. int8 и FP8 замерены и хуже — см. §5.
-3. **CUDA-графы на всех трёх стадиях.** Это главный ускоритель (41.5 → 34.0 мс).
-   Декодер для этого переписан на graph-safe состояние.
-4. **Два режима продукта:** quality (big int4 + depth bf16) и low-latency
-   (big + depth int4). Начинать с quality.
-5. **Rust/C++ хост модель не ускорит** (она GPU-bound). Он нужен только для
-   аудио/упаковки — и не на этом этапе.
+   `torchao.groupwise_affine_quantize_tensor`. int8 and FP8 were measured and are
+   worse — see §5.
+3. **CUDA graphs on all three stages.** This is the main accelerator
+   (41.5 → 34.0 ms). The decoder was rewritten into a graph-safe state for it.
+4. **Two product modes:** quality (big int4 + depth bf16) and low-latency
+   (big + depth int4). Start with quality.
+5. **A Rust/C++ host will not speed the model up** (it is GPU-bound). It is only
+   needed for audio/packaging — and not at this stage.
 
 ---
 
-## 5. Квантизация: почему int4/gs=32 (готовый ответ на вопрос «почему не int8/FP8»)
+## 5. Quantization: why int4/gs=32 (the ready answer to "why not int8/FP8")
 
-Модель **weight-traffic-bound**, не FLOPs-bound: batch 1–2, контекст ~12,
-GEMV-форма. Активации крошечные — квантизовать их бессмысленно.
+The model is **weight-traffic-bound**, not FLOPs-bound: batch 1–2, context ~12,
+GEMV shape. Activations are tiny — quantizing them is pointless.
 
-| Формат | Замер | Вывод |
+| Format | Measurement | Conclusion |
 |---|---|---|
-| int8 | `_int_mm` требует m>16; `_weight_int8pack_mm`/torchao: relerr ~0.9%, но 0.15–0.5× от bf16 | медленнее bf16 |
-| FP8 | per-tensor `_scaled_mm`: relerr ~3.8%, 1.2–4.7× только на больших matmul; rowwise/blockwise на Ada не поддерживается (`Invalid scaling configuration`, `CUBLAS_STATUS_NOT_SUPPORTED`; blockwise нужен CUDA ≥12.9 и всё равно падает) | на GEMV не окупается |
-| int4 | 2–8× на микробенчмарках, relerr весов ~7.9% при gs=32 | лучший вариант |
-| FP4/NVFP4 | только Blackwell (sm_100+) | на Ada нет |
+| int8 | `_int_mm` requires m>16; `_weight_int8pack_mm`/torchao: relerr ~0.9%, but 0.15–0.5× of bf16 | slower than bf16 |
+| FP8 | per-tensor `_scaled_mm`: relerr ~3.8%, 1.2–4.7× only on large matmuls; rowwise/blockwise is unsupported on Ada (`Invalid scaling configuration`, `CUBLAS_STATUS_NOT_SUPPORTED`; blockwise needs CUDA ≥12.9 and still fails) | does not pay off on GEMV |
+| int4 | 2–8× in microbenchmarks, weight relerr ~7.9% at gs=32 | the best option |
+| FP4/NVFP4 | Blackwell only (sm_100+) | not available on Ada |
 
-gs=32 лучший по качеству; 64/128 чуть хуже и не быстрее.
-Дальше квантизация не поможет: после int4 трафик ~1.7 ГБ/кадр (≈9 мс на
-186 ГБ/с), остальное — сотни мелких ядер. Следующий рычаг — fusion/compile,
-и GPTQ/AWQ для качества.
+gs=32 is the best for quality; 64/128 are slightly worse and not faster.
+Quantization will not help further: after int4 the traffic is ~1.7 GB/frame
+(≈9 ms at 186 GB/s), the rest is hundreds of small kernels. The next lever is
+fusion/compile, and GPTQ/AWQ for quality.
 
 ---
 
-## 6. ЗАДАЧА: минимальный Windows-хост
+## 6. TASK: the minimal Windows host
 
-### 6.1. Что уже есть
+### 6.1. What already exists
 
-`probe/probe_int4_allgraph.py` содержит рабочий поток обработки одного кадра:
-эмуляция входа → `g_enc.replay()` → установка `eng.s_cond`/`s_forced` →
-`eng.graph.replay()` → `g_dec.replay()` → копирование аудио на CPU.
-Это эталон. Хост = обёртка вокруг него, но **без per-frame numpy и без
-синхронизаций, которых можно избежать**.
+`probe/probe_int4_allgraph.py` contains a working single-frame flow: input
+emulation → `g_enc.replay()` → setting `eng.s_cond`/`s_forced` →
+`eng.graph.replay()` → `g_dec.replay()` → copying audio to the CPU. That is the
+reference. The host is a wrapper around it, but **without per-frame numpy and
+without avoidable synchronizations**.
 
-Известные места, которые в хосте надо переделать:
-- `np.concatenate` на каждый кадр → кольцевой буфер-тензор на GPU,
-  фиксированный размер `ENCODER_WINDOW * FRAME`, запись срезом.
-- `.cpu().numpy()` на каждый кадр → `copy_` в заранее выделенный pinned buffer +
-  одна синхронизация на кадр (или двойная буферизация).
-- Прогрев: первый кадр отбрасывается, `_tail` обнуляется, `_warm = 4`
-  (`DECODER_LOOKAHEAD * TOTAL_TIME_STRIDE`). Это уже исправлено — не сломать.
+Known places to redo in the host:
+- `np.concatenate` per frame → a GPU ring tensor of fixed size
+  `ENCODER_WINDOW * FRAME`, written by slice.
+- `.cpu().numpy()` per frame → `copy_` into a preallocated pinned buffer + one
+  synchronization per frame (or double buffering).
+- Warm-up: the first frame is dropped, `_tail` is zeroed, `_warm = 4`
+  (`DECODER_LOOKAHEAD * TOTAL_TIME_STRIDE`). This is already fixed — do not break
+  it.
 
-### 6.2. Архитектура (минимум, который надо написать)
+### 6.2. Architecture (the minimum to write)
 
 ```
 [WASAPI exclusive / ASIO, 48 kHz, stereo, float32]
    audio callback thread (MMCSS "Pro Audio", high priority)
-        ├── push входные сэмплы в input ring (lock-free, SPSC)
-        └── pop выходные сэмплы из output ring; при нехватке — silence + счётчик underrun
+        ├── push input samples into the input ring (lock-free, SPSC)
+        └── pop output samples from the output ring; on shortfall — silence + underrun counter
                     ▲
-                    │  (атомарные индексы, без мьютексов в колбэке)
+                    │  (atomic indices, no mutexes in the callback)
                     ▼
-   worker thread (GIL свободен во время CUDA-вызовов)
-        loop: ждать, пока в input ring ≥ FRAME сэмплов
-              → GPU-шаг (как в probe)
-              → результат в output ring
+   worker thread (the GIL is free during CUDA calls)
+        loop: wait until the input ring has ≥ FRAME samples
+              → GPU step (as in the probe)
+              → result into the output ring
 ```
 
-Требования:
-- Никакой аллокации/локов/логирования в аудио-колбэке.
-- Никаких `torch.*` вызовов из аудио-колбэка вообще.
-- Ring buffer на numpy-массивах фиксированного размера, индексы через
-  `threading`-free примитивы (`ctypes` + `Interlocked`-семантика или
-  обычные int в CPython — их достаточно из-за GIL, но колбэк всё равно не
-  должен брать `Lock`).
-- Метрики: счётчик underrun/overrun, гистограмма времени шага, p50/p95 за сессию.
+Requirements:
+- No allocation, no locks, no logging in the audio callback.
+- No `torch.*` calls from the audio callback at all.
+- A ring buffer on fixed-size numpy arrays, indices via `threading`-free
+  primitives (`ctypes` + `Interlocked` semantics, or plain ints in CPython —
+  sufficient because of the GIL, but the callback must still not take a `Lock`).
+- Metrics: underrun/overrun counters, a step-time histogram, p50/p95 per session.
 
-### 6.3. Что использовать
+### 6.3. What to use
 
 - `sounddevice` (PortAudio): `sd.RawStream` + `WasapiSettings(exclusive=True)`,
-  `blocksize` = 256/480/960, `latency='low'`. Проверить, что устройство
-  поддерживает 48 kHz stereo в exclusive.
-- ASIO — через тот же `sounddevice` при наличии ASIO-драйвера
-  (`sd.AsioSettings`). Не обязателен для MVP.
+  `blocksize` = 256/480/960, `latency='low'`. Verify the device supports 48 kHz
+  stereo in exclusive mode.
+- ASIO — through the same `sounddevice` if an ASIO driver is present
+  (`sd.AsioSettings`). Not required for the MVP.
 - MMCSS: `ctypes.windll.avrt.AvSetMmThreadCharacteristicsW("Pro Audio", ...)`.
-- Процесс: `SetPriorityClass(HIGH_PRIORITY_CLASS)`, поток воркера —
-  `THREAD_PRIORITY_HIGHEST` (не REALTIME, иначе можно подвесить систему).
+- Process: `SetPriorityClass(HIGH_PRIORITY_CLASS)`, worker thread
+  `THREAD_PRIORITY_HIGHEST` (not REALTIME, or the system can hang).
 
-### 6.4. Критерии приёмки (MVP)
+### 6.4. Acceptance criteria (MVP)
 
-1. 30 минут непрерывной сессии, **0 underrun**, 0 overrun.
-2. Сквозная задержка измерена loopback'ом (клик на выход → запись на вход):
-   ожидание ~100–130 мс, из них ~34 мс обработки.
-3. `p95` шага ≤ 38 мс за сессию (quality-режим), без единого кадра > 45 мс.
-4. Нет роста VRAM за сессию (проверить на 30 мин — термотротлинг/утечки).
-5. Запуск одной командой: `python -m host.app --device "...\n"`.
+1. 30 minutes of continuous session, **0 underruns**, 0 overruns.
+2. End-to-end latency measured with a loopback (click on output → record on
+   input): expect ~100–130 ms, of which ~34 ms is processing.
+3. Step `p95` ≤ 38 ms over the session (quality mode), with no frame above 45 ms.
+4. No VRAM growth over the session (check at 30 min — thermal throttling/leaks).
+5. Launch with one command: `python -m host.app --device "...\n"`.
 
-### 6.5. Порядок работ
+### 6.5. Order of work
 
-1. **Headless-цикл без аудио** — вынести шаг из `probe/probe_int4_allgraph.py` в
-   `host/engine_rt.py` с GPU-кольцевым буфером (без numpy per-frame).
-   Проверить: те же 34 мс и bit-exact vs probe.
-2. **Loopback-харнесс** (файлы → ring → файлы), замерить, что ring не добавляет
-   задержки и не теряет сэмплы.
-3. **WASAPI exclusive** через `sounddevice`, сначала «монитор» (вход → выход
-   без модели), потом с моделью.
-4. **Метрики и защита**: underrun-политика (тишина vs повтор последнего кадра),
-   лог сессии.
-5. **MVP-UI**: консоль достаточно (`--device`, `--mode quality|lowlatency`,
-   счётчики). GUI — потом.
+1. **Headless loop without audio** — move the step from
+   `probe/probe_int4_allgraph.py` into `host/engine_rt.py` with a GPU ring buffer
+   (no per-frame numpy). Verify: the same 34 ms and bit-exact vs the probe.
+2. **Loopback harness** (files → ring → files), measure that the ring adds no
+   latency and loses no samples.
+3. **WASAPI exclusive** through `sounddevice`, first a "monitor" (input →
+   output without the model), then with the model.
+4. **Metrics and protection**: underrun policy (silence vs repeating the last
+   frame), session log.
+5. **MVP UI**: the console is enough (`--device`, `--mode quality|lowlatency`,
+   counters). GUI later.
 
-Оценка: 3–5 дней на шаги 1–4, если не воевать с драйверами.
+Estimate: 3–5 days for steps 1–4, if you do not fight the drivers.
 
-### 6.6. Статус: реализовано и измерено (2026-12-10)
+### 6.6. Status: implemented and measured (2026-12-10)
 
-Код — в `host/`, подробности и свежие цифры — `host/PLAN.md`.
+Code in `host/`; details and fresh numbers in `host/PLAN.md`.
 
-| Файл | Роль |
+| File | Role |
 |---|---|
-| `host/engine_rt.py` | `RealtimeEngine`: один CUDA-граф enc+cond+LM+dec, GPU-окно энкодера со shift внутри графа, pinned 15 KB H2D/D2H, один event wait на кадр; `reset/step/step_timed` |
-| `host/rings.py` | SPSC ring на numpy; `write_drop_oldest`, `read_into`, `read_frame`, `write_mono_drop_oldest` |
-| `host/audio_io.py` | WASAPI exclusive/shared, MMCSS, раздельные InputStream/OutputStream, null-backend |
-| `host/metrics.py` | сессионные метрики + `mark()` (игнор стартовых xrun) |
-| `host/app.py` | CLI `list/render/live/latency`; prime очереди перед стартом |
-| `host/verify_exact.py` | пруф бит-в-бит против eager |
-| `host/LOOPBACK.md` | кабельный loopback: схема, настройки, чтение цифр |
-| `host/loopback.ps1` | обёртка: `.\host\loopback.ps1 -Out 26 -In 27` |
-| `host/PLAN.md` | архитектура, цифры, выводы |
+| `host/engine_rt.py` | `RealtimeEngine`: one CUDA graph enc+cond+LM+dec, GPU encoder window with the shift inside the graph, pinned 15 KB H2D/D2H, one event wait per frame; `reset/step/step_timed` |
+| `host/rings.py` | numpy SPSC ring; `write_drop_oldest`, `read_into`, `read_frame`, `write_mono_drop_oldest` |
+| `host/audio_io.py` | WASAPI exclusive/shared, MMCSS, separate InputStream/OutputStream, null backend |
+| `host/metrics.py` | session metrics + `mark()` (ignores startup xruns) |
+| `host/app.py` | CLI `list/render/live/latency`; primes the queue before start |
+| `host/verify_exact.py` | bit-exactness proof against eager |
+| `host/LOOPBACK.md` | cable loopback: wiring, settings, reading the numbers |
+| `host/loopback.ps1` | wrapper: `.\host\loopback.ps1 -Out 26 -In 27` |
+| `host/PLAN.md` | architecture, numbers, conclusions |
 
-Ключевые результаты (30-секундные сессии, SADES Dazzle, exclusive):
+Key results (30-second sessions, SADES Dazzle, exclusive):
 
-| Конфигурация | p50 | p95 | underrun |
+| Configuration | p50 | p95 | underrun |
 |---|---:|---:|---:|
-| lowlatency, wav→выход, очередь 3 | 30.22 | 33.74 | 0 |
-| lowlatency, mic→выход, очередь 4 | 30.19 | 34.55 | 0 (0 overrun) |
-| quality, wav→выход, очередь 2 | 35.66 | 41.75 | 20 мс |
-| quality, wav→выход, очередь 3 | 37.38 | 42.16 | 150 мс |
+| lowlatency, wav→output, queue 3 | 30.22 | 33.74 | 0 |
+| lowlatency, mic→output, queue 4 | 30.19 | 34.55 | 0 (0 overrun) |
+| quality, wav→output, queue 2 | 35.66 | 41.75 | 20 ms |
+| quality, wav→output, queue 3 | 37.38 | 42.16 | 150 ms |
 
-- Драйвер (exclusive, block 480): вход 12.0 мс, выход 12.7 мс.
-- Оценка сквозной задержки: **175 мс** (mic) / **193 мс** (wav) с учётом
-  очереди, одного алгоритмического кадра и драйверов.
-- Bit-exactness после выноса в `engine_rt`: 300 кадров, audio maxdiff 0.0,
-  токены 100% (`results/results_host_exact_quality.json`).
-- VRAM 6.48 GB allocated / 6.95 peak reserved, стабильно 30 с.
+- Driver (exclusive, block 480): input 12.0 ms, output 12.7 ms.
+- End-to-end estimate: **175 ms** (mic) / **193 ms** (wav), including the queue,
+  one algorithmic frame and the drivers.
+- Bit-exactness after moving into `engine_rt`: 300 frames, audio maxdiff 0.0,
+  tokens 100% (`results/results_host_exact_quality.json`).
+- VRAM 6.48 GB allocated / 6.95 peak reserved, stable for 30 s.
 
-Запуск:
+Commands:
 
 ```powershell
 $py = "C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\python.exe"
@@ -283,64 +286,68 @@ $env:PYTHONPATH = "C:\Users\igork\Documents\Default Project\mrt3-probe"
 & $py -m host.app live --out 22 --in 23 --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 4
 & $py -m host.verify_exact --frames 300 --warm 100
-& $py -m host.app latency --out 26 --in 27 --seconds 15   # кабель
+& $py -m host.app latency --out 26 --in 27 --seconds 15   # cable
 ```
 
-Что осталось из критериев §6.4:
+What remains from the §6.4 criteria:
 
-1. 30 минут: пока только 30 с; 0 underrun достигнут на lowlatency.
-2. Loopback: харнесс готов и проверен (`--simulate-ms 100` → raw 100.0 мс);
-   осталось воткнуть кабель и прогнать `host/LOOPBACK.md`.
-3. p95 ≤ 38 мс: lowlatency да (33.7–34.6), quality нет (42–46 при фоне).
-4. VRAM: 30 с стабильно, 30 минут — не проверено.
-5. Одна команда: да, `live`.
+1. 30 minutes: only 30 s so far; 0 underruns achieved in lowlatency.
+2. Loopback: the harness is ready and verified (`--simulate-ms 100` → raw
+   100.0 ms); plug in the cable and follow `host/LOOPBACK.md`.
+3. p95 ≤ 38 ms: lowlatency yes (33.7–34.6), quality no (42–46 with background).
+4. VRAM: stable for 30 s, 30 minutes not verified.
+5. One command: yes, `live`.
 
-Практический вывод: **продуктовый режим на этой машине — lowlatency**;
-quality требует выноса аудио-пути из Python (GIL на 10-мс колбэках).
+Practical conclusion: **the product mode on this machine is lowlatency**; quality
+requires moving the audio path out of Python (the GIL on 10-ms callbacks).
 
 ---
 
-## 7. Грабли (проверено, не наступать)
+## 7. Pitfalls (verified, do not step on them again)
 
-- `Attention.o` семантически `[out, in]`, forward делает `ctx @ o.t()`.
-  Поэтому паковать надо `pack(o.t())`, а не `pack(o)` (q/k/v — наоборот).
-- Декодер: оригинал делает `st[key] = view_of_cat`, т.е. состояние указывает
-  на тензор, созданный *вне* графа — граф это «замораживает» на состоянии
-  capture. Работает только с постоянными буферами, обновляемыми на месте.
-- `_s_conv2d` / `_s_conv_transpose` должны читать состояние **до** обновления
-  (cat, потом copy). Ветка `t >= ctx` vs `t < ctx` фиксируется при capture.
-- Eager-декодер на первом вызове обрезает 4 выходных кадра и не запускает iSTFT;
-  граф запускает. Поэтому `_tail` надо обнулить после отброшенного первого
-  replay, а `_warm` по умолчанию = 4, не 0.
-- Энкодер: сравнивать выходы только после `replay()` — иначе ложный mismatch.
-  Полный граф со STFT/FFT бит-точен (maxdiff 0, коды 96/96).
-- Free-running token match (~6.6%) — **не** метрика качества. Только
+- `Attention.o` is semantically `[out, in]`, and forward does `ctx @ o.t()`.
+  Therefore you must pack `pack(o.t())`, not `pack(o)` (q/k/v are the other way
+  round).
+- Decoder: the original does `st[key] = view_of_cat`, i.e. the state points to a
+  tensor created *outside* the graph — the graph freezes it at the capture state.
+  It only works with persistent buffers updated in place.
+- `_s_conv2d` / `_s_conv_transpose` must read the state **before** updating it
+  (cat, then copy). The `t >= ctx` vs `t < ctx` branch is fixed at capture.
+- The eager decoder trims 4 output frames on its first call and does not run
+  iSTFT; the graph does. So `_tail` must be zeroed after the dropped first replay,
+  and `_warm` defaults to 4, not 0.
+- Encoder: compare outputs only after `replay()` — otherwise you get a false
+  mismatch. The full graph with STFT/FFT is bit-exact (maxdiff 0, codes 96/96).
+- Free-running token match (~6.6%) is **not** a quality metric. Only
   teacher-forced top-1/KL/y-cos.
-- Разброс между прогонами 5–10% из-за клоков. Цитировать диапазоны, не одно число.
-- Замеры на 40 кадрах бессмысленны: GPU не успевает выйти на клоки.
-- `latency_ms()` после `stop()` возвращает 0: поток уже закрыт. Снимать задержку
-  сразу после `start()` (в `app.py` так и сделано).
-- Дуплексный `sd.Stream` на разных WASAPI endpoint'ах даёт 24/34 мс и общий
-  колбэк; раздельные `InputStream`/`OutputStream` — 12.0/12.7 и два потока.
-- Микрофон SADES моно: открывать вход с `channels=1` и дублировать в stereo
-  (`write_mono_drop_oldest`), иначе `PaErrorCode -9998`.
-- С живым микрофоном `--buffer-frames` — только верхняя граница: воркер
-  пейсится входом (1920 сэмплов строго раз в 40 мс), очередь оседает на prime
-  минус стартовый забор драйвера. С файловым входом очередь доходит до target.
-- `SampleRing.available()` — в кадрах; делить на `FRAME` (1920) для 40-мс
-  блоков, не на 48000.
-- Первый прогон после простоя: GPU на 210 МГц, p50 врёт на +5–7 мс; греть
-  100 кадрами (WARM) и не мерить при фоновой нагрузке.
-- `verify_exact.py`: не переиспользовать имя `m` под минимум длин — в старом
-  коде оно затирало число кадров в `tokens_frames_equal_pct` (0.05% при 100%
-  совпадении). Исправлено.
+- Run-to-run spread is 5–10% because of clocks. Quote ranges, not a single
+  number.
+- Measurements over 40 frames are meaningless: the GPU does not reach its clocks.
+- `latency_ms()` after `stop()` returns 0: the stream is already closed. Read the
+  latency right after `start()` (that is what `app.py` does).
+- A duplex `sd.Stream` across different WASAPI endpoints gives 24/34 ms and a
+  shared callback; separate `InputStream`/`OutputStream` give 12.0/12.7 and two
+  threads.
+- The SADES microphone is mono: open the input with `channels=1` and duplicate to
+  stereo (`write_mono_drop_oldest`), otherwise `PaErrorCode -9998`.
+- With a live microphone `--buffer-frames` is only an upper bound: the worker is
+  paced by the input (1920 samples strictly every 40 ms), and the queue settles
+  at prime minus what the driver takes at start. With file input the queue
+  reaches the target.
+- `SampleRing.available()` is in frames; divide by `FRAME` (1920) for 40-ms
+  blocks, not by 48000.
+- The first run after idle: the GPU sits at 210 MHz, p50 is off by +5–7 ms; warm
+  up with 100 frames (`WARM`) and do not measure under background load.
+- `verify_exact.py`: do not reuse the name `m` for the minimum of lengths — in
+  the old code it overwrote the frame count in `tokens_frames_equal_pct` (0.05%
+  while the match was 100%). Fixed.
 
 ---
 
-## 8. Задержка и лицензии (для продукта)
+## 8. Latency and licenses (for the product)
 
-- Алгоритмическая задержка: вход отстаёт на 1 кадр, лид 8 кадров (320 мс),
-  3 структурных кадра, `virtual_capacity=6144`. Итого ~100–120 мс от входа
-  до соответствующего выхода + обработка. Это аккомпанемент, не «унисон».
-- Код Apache-2.0, веса CC-BY-4.0 → атрибуция в UI/доках.
-- Бренд/имя Magenta использовать нельзя.
+- Algorithmic latency: the input lags by 1 frame, lead of 8 frames (320 ms),
+  3 structural frames, `virtual_capacity=6144`. Total ~100–120 ms from input to
+  the corresponding output + processing. This is accompaniment, not "unison".
+- Code Apache-2.0, weights CC-BY-4.0 → attribution in the UI/docs.
+- The Magenta brand/name may not be used.

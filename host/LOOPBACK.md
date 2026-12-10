@@ -1,76 +1,79 @@
-# Кабельный loopback: честное измерение задержки аудиотракта
+# Cable loopback: an honest measurement of the audio path latency
 
-Инструкция к `python -m host.app latency`. Проверяет не «на бумаге», а физически:
-щелчок уходит в ЦАП, возвращается по кабелю в АЦП, и мы измеряем, сколько это заняло.
+Guide to `python -m host.app latency`. It verifies the path physically rather
+than on paper: a chirp goes to the DAC, comes back through a cable into the ADC,
+and we measure how long that took.
 
-## Что измеряется, а что нет
+## What it measures and what it does not
 
-Оценка сквозной задержки в `live` складывается из пяти слагаемых:
+The end-to-end estimate in `live` is the sum of five parts:
 
 ```
-end_to_end = in_wait + step + out_queue + 40 мс (алгоритмический кадр)
+end_to_end = in_wait + step + out_queue + 40 ms (algorithmic frame)
              + driver_in + driver_out
 ```
 
-Кабельный тест измеряет **последнюю пару**: `driver_out + driver_in` плюс аналоговый
-хвост (ЦАП → кабель → АЦП). Модель в нём не участвует — её время (`step`) и очереди
-(`in_wait`, `out_queue`) измеряются в реальном времени самим хостом и пишутся в
-`results_host_live_*.json`.
+The cable test measures **the last pair**: `driver_out + driver_in` plus the
+analog tail (DAC → cable → ADC). The model is not involved — its time (`step`)
+and the queues (`in_wait`, `out_queue`) are measured live by the host and stored
+in `results_host_live_*.json`.
 
-Итог: кабель заменяет расчётные 22–25 мс драйверов на измеренные, а остальное
-берётся из live-сессии. Это и есть «честный round trip» без гаданий.
+So the cable replaces the estimated 22–25 ms of driver latency with a measured
+number; everything else comes from the live session.
 
-## Что нужно
+## Hardware
 
-1. **Кабель 3.5 мм jack–jack stereo** (обычный AUX). Моно тоже сработает, но
-   stereo надёжнее: щелчок идёт в левый канал.
-2. **Выход и вход на одном кодеке.** На этой машине это встроенный Realtek:
-   - выход: `Line Out` (зелёное гнездо) или `Headphones`;
-   - вход: `Line In` (синее гнездо). Микрофонный вход (розовый) тоже годится,
-     но там есть усиление и bias-питание — уровень придётся подбирать.
-3. **USB-гарнитура SADES для кабеля не подходит**: у неё нет аналоговых гнёзд,
-   динамик и микрофон внутри. Если у донгла всё-таки есть гнёзда — можно
-   подключить их, тогда измерение будет ровно для того драйвера, на котором
-   работает хост.
+1. **A 3.5 mm stereo jack-to-jack cable** (a regular AUX cable). Mono works too,
+   but stereo is safer: the chirp goes to the left channel.
+2. **Output and input on the same codec.** On this machine that is the onboard
+   Realtek:
+   - output: `Line Out` (green jack) or `Headphones`;
+   - input: `Line In` (blue jack). The microphone input (pink) also works, but
+     it has gain and bias power, so the level has to be tuned.
+3. **The SADES USB headset cannot be used for the cable test**: it has no analog
+   jacks, the driver and the microphone are inside. If the dongle does expose
+   jacks, use them — then the measurement applies to the exact driver the host
+   runs on.
 
-## Схема
+## Wiring
 
 ```
-Realtek Line Out (зелёный) ──── AUX 3.5 мм ────> Realtek Line In (синий)
+Realtek Line Out (green) ──── AUX 3.5 mm ────> Realtek Line In (blue)
 ```
 
-Второй вариант — `Headphones` → `Line In`. Главное: выход и вход должны быть
-**разными** гнёздами одного кодека. HDMI/DisplayPort-выход не подойдёт — входа нет.
+The other option is `Headphones` → `Line In`. The only requirement is that the
+output and the input are **different** jacks of the same codec. An HDMI or
+DisplayPort output will not work: there is no input counterpart.
 
-## Настройка Windows (один раз)
+## Windows settings (one time)
 
-Панель управления → Звук:
+Control Panel → Sound:
 
-**Запись → Line In → Свойства**
-- «Уровни»: 40–60 %, `Microphone Boost` = 0 dB;
-- «Улучшения»: выключить всё (шумоподавление, АРУ, эхо-подавление) — иначе
-  чирп будет съеден;
-- вкладка «Прослушивание»: выключено (иначе получится петля с наушниками).
+**Recording → Line In → Properties**
+- Levels: 40–60 %, `Microphone Boost` = 0 dB;
+- Enhancements: turn everything off (noise suppression, AGC, echo cancellation)
+  or the chirp will be eaten;
+- the "Listen" tab: off (otherwise you get a loop through the headphones).
 
-**Воспроизведение → Динамики → Уровни**: 20–30 %. Громко не нужно: хост сам
-проверит уровень и скажет, если сигнал слишком тихий.
+**Playback → Speakers → Levels**: 20–30 %. Loud is not needed: the host checks
+the level and tells you if the signal is too quiet.
 
-Эксклюзивный режим вручную включать не надо — хост делает это сам, где это
-поддерживается.
+No need to enable exclusive mode manually — the host does it itself where it is
+supported.
 
-## Устройства на этой машине
+## Devices on this machine
 
-Realtek виден **только через WDM-KS** (в WASAPI его эндпоинтов нет — это нормально):
+Realtek is visible **only through WDM-KS** (it has no WASAPI endpoints — that is
+normal):
 
-| idx | устройство |
+| idx | device |
 |---|---|
-| 26 | Speakers (Realtek HD Audio output) — выход |
-| 27 | Line input (Realtek HD Audio Line input) — вход |
+| 26 | Speakers (Realtek HD Audio output) — output |
+| 27 | Line input (Realtek HD Audio Line input) — input |
 | 28 | Mic input (Realtek HD Audio Mic input) |
 | 29 | Headphones (Realtek HD Audio 2nd output) |
 
-Индексы могут поменяться после перезагрузки или обновления драйвера, поэтому
-всегда сначала:
+Indices can change after a reboot or a driver update, so always list them first:
 
 ```powershell
 $py = "C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\python.exe"
@@ -79,48 +82,48 @@ $env:PYTHONPATH = "C:\Users\igork\Documents\Default Project\mrt3-probe"
 & $py -m host.app list --all
 ```
 
-`list` без `--all` показывает только WASAPI — Realtek там не будет.
+`list` without `--all` shows WASAPI only, and Realtek is not there.
 
-## Запуск
+## Running
 
 ```powershell
 & $py -m host.app latency --out 26 --in 27 --seconds 15
 ```
 
-Или обёрткой из корня репозитория:
+Or with the wrapper from the repository root:
 
 ```powershell
 .\host\loopback.ps1 -Out 26 -In 27 -Seconds 15
 ```
 
-Вместо индексов можно передать имя (подстрока, регистр не важен):
+Names work instead of indices (substring, case-insensitive):
 
 ```powershell
 & $py -m host.app latency --out "Realtek HD Audio output" --in "Realtek HD Audio Line input"
 ```
 
-Полезные ключи:
+Useful flags:
 
-| ключ | смысл |
+| flag | meaning |
 |---|---|
-| `--seconds` | длительность, по умолчанию 10 с (1 щелчок в секунду) |
-| `--blocksize` | 480 (10 мс) — как в хосте |
-| `--rate` | 0 = 48 кГц, а если драйвер не умеет — его частота |
-| `--simulate-ms` | self-test без кабеля (см. ниже) |
-| `--min-z` | порог детектора, по умолчанию 6.0 |
+| `--seconds` | duration, 10 s by default (one chirp per second) |
+| `--blocksize` | 480 (10 ms), the same as the host |
+| `--rate` | 0 = 48 kHz, or the device rate if the driver cannot do 48 kHz |
+| `--simulate-ms` | self-test without a cable (see below) |
+| `--min-z` | detector threshold, 6.0 by default |
 
-Прогнать 2–3 раза. На кабеле медианы должны совпасть в пределах ~0.5 мс.
+Run it 2–3 times. With a cable the medians should agree within ~0.5 ms.
 
-## Самопроверка без кабеля
+## Self-test without a cable
 
-Прежде чем искать кабель, убедись, что сам инструмент работает:
+Before looking for a cable, make sure the tool itself works:
 
 ```powershell
 & $py -m host.app latency --out 21 --in 23 --seconds 5 --simulate-ms 100
 ```
 
-Это подмешивает копию чирпа с задержкой ровно 100 мс в записанный сигнал.
-Проверено на этой машине:
+This adds a copy of the chirp with a delay of exactly 100 ms to the recorded
+signal. Verified on this machine:
 
 ```
 [latency] clicks 5/5 detected (best z 28.0)
@@ -128,13 +131,14 @@ $env:PYTHONPATH = "C:\Users\igork\Documents\Default Project\mrt3-probe"
 [latency] raw index median 100.0 ms, start skew +29.6 ms
 ```
 
-`raw` обязан быть **100.0 мс** (это чистая математика детектора). Если нет —
-проблема в коде или окружении, а не в кабеле. `aligned` больше на величину
-сдвига старта потоков — это нормально.
+`raw` must be **100.0 ms** (this is pure detector math). If it is not, the
+problem is in the code or the environment, not in the cable. `aligned` is larger
+by the stream start skew, which is expected.
 
-## Как читать вывод
+## Reading the output
 
-С кабелем вывод будет примерно таким (числа — пример, не с этой машины):
+With a cable the output looks roughly like this (numbers are an example, not
+from this machine):
 
 ```
 [latency] out=26:... -> in=27:... | 48000 Hz, block 480, in_ch 2
@@ -145,59 +149,61 @@ $env:PYTHONPATH = "C:\Users\igork\Documents\Default Project\mrt3-probe"
 [latency] measured vs driver sum: 24.9 vs 22.0 ms (+2.9)
 ```
 
-- **median round trip** — ответ. На встроенном Realtek ожидаемо 20–30 мс.
-- **raw index** — то же без коррекции сдвига старта. Всегда занижен на
-  20–40 мс, потому что входной поток стартует раньше выходного. Это не ошибка
-  измерения, поэтому ориентироваться на него не нужно.
-- **measured vs driver sum** — должно быть от 0 до +10 мс (аналоговый хвост).
-  Отрицательное значение означает, что кабель подключён не туда.
-- **z** — насколько пик корреляции выделяется над шумом. Настоящий щелчок даёт
-  15–60, шум 3–5.
-- **std** — на кабеле меньше 1 мс. Больше 5 мс — в комнате играет музыка/речь.
+- **median round trip** — the answer. On the onboard Realtek expect 20–30 ms.
+- **raw index** — the same without start-skew correction. It is always low by
+  20–40 ms because the input stream starts before the output stream. This is not
+  a measurement error, so do not rely on it.
+- **measured vs driver sum** — should be 0 to +10 ms (the analog tail). A
+  negative value means the cable is plugged into the wrong place.
+- **z** — how far the correlation peak stands above the noise. A real chirp
+  gives 15–60, noise gives 3–5.
+- **std** — below 1 ms with a cable. Above 5 ms means music or speech is playing
+  in the room.
 
-Результат пишется в `results/results_host_loopback.json` (перезаписывается),
-запись — в `out/latency_rec.wav` (можно послушать/посмотреть в Audacity).
+The result is written to `results/results_host_loopback.json` (overwritten on
+each run); the recording goes to `out/latency_rec.wav` (listen to it or open it
+in Audacity).
 
-## Если не ловится
+## Troubleshooting
 
-| симптом | причина | что делать |
+| Symptom | Cause | Fix |
 |---|---|---|
-| `clicks 0/N`, `peak < -40 dBFS` | не тот вход, mute или нулевой уровень | поднять Line In до 60 %, снять mute |
-| `peak` нормальный, `z ≈ 5` | играет не тот выход (HDMI/монитор) | проверить `--out`, воткнуть кабель в то же гнездо |
-| `peak` нормальный, задержка отрицательная | вход и выход перепутаны местами | поменять `--out`/`--in` |
-| Realtek не открывается | устройство занято (FxSound, браузер, DAW) | закрыть держателей, повторить |
-| большой `std` | фон: музыка, речь, вентилятор у микрофона | выключить фон, повторить |
-| `overrun`/`xrun` в логе | слишком маленький блок для WDM-KS | `--blocksize 960` |
+| `clicks 0/N`, `peak < -40 dBFS` | wrong input, mute, or zero level | raise Line In to 60 %, unmute |
+| `peak` is fine, `z ≈ 5` | the wrong output is playing (HDMI/monitor) | check `--out`, plug the cable into that jack |
+| `peak` is fine, delay is negative | input and output are swapped | swap `--out`/`--in` |
+| Realtek does not open | the device is busy (FxSound, browser, DAW) | close the holders and retry |
+| large `std` | background music, speech, a fan near the mic | silence the background and retry |
+| `overrun`/`xrun` in the log | the block is too small for WDM-KS | `--blocksize 960` |
 
-Ошибка `Blocking API not supported yet` означает, что поток открыли без callback
-(так умеет только WASAPI). В `host.app` все потоки callback-овые, поэтому эта
-ошибка здесь не встречается.
+The error `Blocking API not supported yet` means the stream was opened without a
+callback (only WASAPI supports that). All streams in `host.app` are
+callback-based, so this error does not occur here.
 
-## Что делать с цифрами
+## What to do with the numbers
 
-1. Положить `results/results_host_loopback.json` в коммит — это доказательство.
-2. Пересчитать сквозную задержку для live-сессии:
+1. Commit `results/results_host_loopback.json` — it is the evidence.
+2. Recompute the end-to-end latency for a live session:
 
 ```
 e2e = in_wait + step + out_queue + 40 + loopback_round_trip
 ```
 
-`in_wait`, `step`, `out_queue` — из `results_host_live_*.json`; `40` — размер
-кадра модели; `loopback_round_trip` — медиана из этого теста. В live-JSON поле
-`estimate` считает `driver_in + driver_out` по данным драйвера — кабельная
-цифра заменяет именно эту пару.
+`in_wait`, `step`, `out_queue` come from `results_host_live_*.json`; `40` is the
+model frame size; `loopback_round_trip` is the median from this test. The
+`estimate` field in the live JSON uses the driver-reported
+`driver_in + driver_out` — the cable number replaces exactly that pair.
 
-3. Оговорить честно: кабель мерит **Realtek**, а live-сессия шла на **SADES**.
-   Совпадают они по порядку величины (оба ~22–25 мс), но это разные драйверы.
-   Если у SADES-донгла есть 3.5-мм гнёзда — подключить кабель к ним и получить
-   цифру ровно для рабочего устройства.
+3. Be honest about the caveat: the cable measures **Realtek**, while the live
+   session ran on **SADES**. They agree in magnitude (both ~22–25 ms), but they
+   are different drivers. If the SADES dongle has 3.5 mm jacks, wire the cable
+   there and get the number for the actual working device.
 
-## Ограничения
+## Limitations
 
-- Модель не участвует: это тест драйвера и аналогового тракта.
-- WDM-KS обходит Windows-микшер: ползунки громкости Windows могут не действовать,
-  регулировать в панели Realtek.
-- 48 кГц поддерживается драйвером (проверено), но если нет — команда сама
-  переключится на частоту устройства и напечатает об этом.
-- Не включай «Прослушивать с этого устройства» на Line In: получится акустическая
-  петля и щелчки будут наслаиваться.
+- The model is not involved: this tests the driver and the analog path.
+- WDM-KS bypasses the Windows mixer: the Windows volume sliders may have no
+  effect, adjust in the Realtek panel.
+- 48 kHz is supported by the driver (verified), but if it is not, the command
+  falls back to the device rate and says so.
+- Do not enable "Listen to this device" on Line In: it creates an acoustic loop
+  and the chirps will stack up.

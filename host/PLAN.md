@@ -1,146 +1,152 @@
-# Windows-хост MRT3 A2A: план и статус
+# Windows host for MRT3 A2A: plan and status
 
-Дата: 2026-12-10. База — `HANDOFF.md` (раздел 6), отчёт — `REPORT_RU.md`.
+Date: 2026-12-10. Based on `HANDOFF.md` (section 6); the report is `REPORT.md`.
 
-## 1. Цель
+## 1. Goal
 
-Минимальный, но настоящий Windows-хост: реальный аудиодрайвер, ring buffer,
-выделенный аудио-поток, замер сквозной задержки и underrun'ов. Не GUI, не
-упаковка — доказать, что модель живёт в реальном времени на живом драйвере.
+A minimal but real Windows host: a real audio driver, ring buffers, a dedicated
+audio thread, measurement of end-to-end latency and underruns. No GUI, no
+packaging — prove that the model lives in real time on a live driver.
 
-## 2. Архитектура (реализовано)
+## 2. Architecture (implemented)
 
 ```
 WASAPI exclusive / shared (PortAudio)        48 kHz, stereo, float32, block 480 (10 ms)
-  input callback (MMCSS "Pro Audio")         отдельный InputStream
-    └─ пишет вход в SampleRing (drop-oldest, SPSC, без локов; mono→stereo)
-  output callback (MMCSS "Pro Audio")        отдельный OutputStream
-    └─ читает выход из SampleRing (недостача → нули + счётчик underrun)
+  input callback (MMCSS "Pro Audio")         separate InputStream
+    └─ writes input to SampleRing (drop-oldest, SPSC, lock-free; mono→stereo)
+  output callback (MMCSS "Pro Audio")        separate OutputStream
+    └─ reads output from SampleRing (shortfall → zeros + underrun counter)
                     ▲
                     ▼
   worker thread (THREAD_PRIORITY_HIGHEST)
-    ├─ ждёт кадр 1920 сэмплов, держит очередь выхода ~N кадров
-    ├─ RealtimeEngine.step(): один CUDA-граф (enc+cond+LM+dec), один replay
+    ├─ waits for a 1920-sample frame, keeps ~N frames of output queue
+    ├─ RealtimeEngine.step(): one CUDA graph (enc+cond+LM+dec), one replay
     └─ 15 KB pinned H2D + 15 KB pinned D2H + event wait
 ```
 
-Важно: вход и выход открыты **двумя независимыми потоками**, а не duplex.
-Дуплексный `sd.Stream` на этой паре endpoint'ов сообщал 24/34 мс и связывал
-колбэки; раздельные потоки дают 12.0/12.7 мс и развязывают планировщик.
+Important: input and output are opened as **two independent streams**, not as a
+duplex pair. A duplex `sd.Stream` on this endpoint pair reported 24/34 ms and
+coupled the callbacks; separate streams give 12.0/12.7 ms and decouple the
+schedulers.
 
-Файлы:
+Files:
 
-| Файл | Что делает |
+| File | What it does |
 |---|---|
-| `engine_rt.py` | один CUDA-граф на все три стадии; GPU-кольцо окна энкодера (shift внутри графа), без per-frame numpy |
-| `rings.py` | SPSC ring без локов и аллокаций; `write_mono_drop_oldest` для микрофона |
-| `audio_io.py` | WASAPI/ASIO через PortAudio, MMCSS, раздельные input/output, null-бэкенд |
-| `metrics.py` | p50/p95/p99/max шага, заполнение колец, underrun/overrun/xrun; `mark()` — окно без старта |
-| `app.py` | CLI: `list`, `render`, `live`, `latency`; prime очереди перед стартом |
-| `verify_exact.py` | доказательство бит-в-бит и замер без аудио |
+| `engine_rt.py` | one CUDA graph for all three stages; GPU ring for the encoder window (shift inside the graph), no per-frame numpy |
+| `rings.py` | lock-free, allocation-free SPSC ring; `write_mono_drop_oldest` for the microphone |
+| `audio_io.py` | WASAPI/ASIO through PortAudio, MMCSS, separate input/output, null backend |
+| `metrics.py` | p50/p95/p99/max step, ring fill, underrun/overrun/xrun; `mark()` — a window that ignores startup |
+| `app.py` | CLI: `list`, `render`, `live`, `latency`; primes the queue before start |
+| `verify_exact.py` | bit-exactness proof and a measurement without audio |
 
-## 3. Шаг 6.5.1 — доказательство
+## 3. Step 6.5.1 — the proof
 
-`python -m host.verify_exact --frames 300 --warm 100`, 200 измеренных кадров:
+`python -m host.verify_exact --frames 300 --warm 100`, 200 measured frames:
 
-| Прогон | p50 | p95 | p99 | max |
+| Run | p50 | p95 | p99 | max |
 |---|---:|---:|---:|---:|
-| чистый, 2026-12-09 (без фоновой нагрузки) | 33.35 | 33.83 | 34.35 | 36.70 |
-| повтор 2026-12-10 (HWiNFO64 + Telegram в фоне) | 39.11 | 44.42 | 46.38 | 46.67 |
+| clean, 2026-12-09 (no background load) | 33.35 | 33.83 | 34.35 | 36.70 |
+| rerun, 2026-12-10 (HWiNFO64 + Telegram in the background) | 39.11 | 44.42 | 46.38 | 46.67 |
 
-Повтор сделан, чтобы обновить `tokens_frames_equal_pct` после фикса тени `m`:
+The rerun was made to refresh `tokens_frames_equal_pct` after the `m` shadowing
+fix:
 
-- аудио: **maxdiff 0.0**, rel 0.0 (300 кадров, побитово);
-- токены: **100%** совпадение (все 12 кодбуков, все кадры);
-- ссылка `audio/out_int4_allgraph.wav`: maxdiff 3.05e-05 = ровно 1 LSB PCM16;
+- audio: **maxdiff 0.0**, rel 0.0 (300 frames, bit-exact);
+- tokens: **100%** match (all 12 codebooks, all frames);
+- reference `audio/out_int4_allgraph.wav`: maxdiff 3.05e-05 = exactly 1 LSB PCM16;
 - VRAM 6.48 GB allocated / 6.95 peak reserved.
 
-Разброс p50 33→39 мс — это фоновая нагрузка на CPU и клоки GPU, не изменение
-кода: exactness-метрики в обоих прогонах одинаковы. Числа «чистого» прогона
-остаются эталоном; на шумной машине цитировать диапазон.
+The p50 spread 33→39 ms is background CPU load and GPU clocks, not a code
+change: the exactness metrics are identical in both runs. The clean run remains
+the reference; on a noisy machine, quote the range.
 
-## 4. Живой драйвер
+## 4. Live driver
 
-Устройство: `22: SADES Dazzle [Windows WASAPI]`, exclusive, 48 kHz stereo,
-block 480 (10 ms). 30 секунд на прогон, 770+ шагов. Машина **шумная**
-(HWiNFO64, Telegram, браузеры в фоне) — это видно по хвостам.
+Device: `22: SADES Dazzle [Windows WASAPI]`, exclusive, 48 kHz stereo,
+block 480 (10 ms). 30 seconds per run, 770+ steps. The machine is **noisy**
+(HWiNFO64, Telegram, browsers in the background) — visible in the tails.
 
-| Режим | вход | очередь | p50 | p95 | p99 | max | underrun за 30 с |
-|---|---|---|---:|---:|---:|---:|---:|
-| quality | wav | 2 | 35.66 | 41.75 | 44.90 | 53.22 | 960 сэмплов (20 мс) |
-| quality | wav | 3 | 37.38 | 42.16 | 52.23 | 65.97 | 7200 (150 мс) |
-| quality | wav | 4 | 38.88 | 46.57 | 54.66 | 59.72 | 30720 (640 мс) |
-| lowlatency | wav | 2 | 32.35 | 35.42 | 38.67 | 60.30 | 2400 (50 мс) |
+| Mode | input | queue | p50 | p95 | p99 | max | underrun in 30 s |
+|---|---|---|---|---:|---:|---:|---:|---:|
+| quality | wav | 2 | 35.66 | 41.75 | 44.90 | 53.22 | 960 samples (20 ms) |
+| quality | wav | 3 | 37.38 | 42.16 | 52.23 | 65.97 | 7200 (150 ms) |
+| quality | wav | 4 | 38.88 | 46.57 | 54.66 | 59.72 | 30720 (640 ms) |
+| lowlatency | wav | 2 | 32.35 | 35.42 | 38.67 | 60.30 | 2400 (50 ms) |
 | lowlatency | wav | 3 | 32.14 | 33.63 | 36.18 | 44.89 | **0** |
-| lowlatency | wav | 3 (после рефакторинга) | 30.22 | 33.74 | 43.89 | 48.48 | **0** |
-| lowlatency | mic | 3 (duplex) | 29.88 | 33.46 | 44.60 | 50.67 | 1440 (30 мс, один раз) |
-| **lowlatency** | **mic** | **4 (раздельные потоки)** | **30.19** | **34.55** | **41.97** | **46.44** | **0 / 0 overrun** |
+| lowlatency | wav | 3 (after refactor) | 30.22 | 33.74 | 43.89 | 48.48 | **0** |
+| lowlatency | mic | 3 (duplex) | 29.88 | 33.46 | 44.60 | 50.67 | 1440 (30 ms, once) |
+| **lowlatency** | **mic** | **4 (separate streams)** | **30.19** | **34.55** | **41.97** | **46.44** | **0 / 0 overrun** |
 
-Драйвер (exclusive, block 480, раздельные потоки): вход **12.0 мс**,
-выход **12.7 мс**. Дуплексный поток до рефакторинга давал 24/34 мс — поэтому
-он и был заменён.
+Driver (exclusive, block 480, separate streams): input **12.0 ms**,
+output **12.7 ms**. The duplex stream before the refactor reported 24/34 ms —
+which is why it was replaced.
 
-Физический loopback (клик → микрофон) не получился: микрофон SADES не слышит
-этот выход (наушники/развязка). Харнесс для кабеля готов: `latency` шлёт
-8-мс чирп 2→10 кГц и ищет его на входе согласованным фильтром, ответ даётся
-в двух видах (сырой индекс сэмплов и с коррекцией сдвига старта потоков).
-Проверен self-test'ом `--simulate-ms 100`: raw 100.0 мс, aligned 129.6 мс,
-z 25–28, 5/5 щелчков. Подключение и чтение цифр — `host/LOOPBACK.md`.
+The physical loopback (click → microphone) did not work: the SADES microphone
+cannot hear this output (headphones/isolation). The cable harness is ready:
+`latency` sends an 8 ms chirp 2→10 kHz and finds it on the input with a matched
+filter; it reports two numbers (the raw sample index and the start-skew
+corrected one). Verified with the `--simulate-ms 100` self-test: raw 100.0 ms,
+aligned 129.6 ms, z 25–28, 5/5 chirps. Wiring and reading the numbers —
+`host/LOOPBACK.md`.
 
-### Сквозная задержка
+### End-to-end latency
 
-Файл→выход, lowlatency, очередь 3 кадра:
-
-```
-обработка кадра            30.2 мс
-+ очередь выхода (2.75×40) 110.0 мс
-+ собственная задержка
-  модели (1 кадр)           40.0 мс
-+ драйвер выхода            12.7 мс
-=                          192.9 мс
-```
-
-Микрофон→выход, lowlatency, prime 4:
+File→output, lowlatency, queue of 3 frames:
 
 ```
-обработка кадра            30.2 мс
-+ очередь выхода (2×40)     80.0 мс
-+ модель (1 кадр)           40.0 мс
-+ драйвер входа             12.0 мс
-+ драйвер выхода            12.7 мс
-=                          174.9 мс
+frame processing           30.2 ms
++ output queue (2.75×40)  110.0 ms
++ the model's own delay
+  (1 frame)                40.0 ms
++ output driver            12.7 ms
+=                         192.9 ms
 ```
 
-С файловым входом очередь выхода реально доходит до `--buffer-frames`
-(производитель быстрее реального времени). С живым микрофоном воркер
-пейсится входом (1920 сэмплов приходят строго раз в 40 мс), поэтому очередь
-после старта оседает там, куда её поставил prime, минус то, что драйвер
-забирает при открытии: prime 4 → ~2 кадра. Это не баг, а физика realtime-входа;
-для большего буфера с микрофоном надо увеличивать prime.
+Microphone→output, lowlatency, prime 4:
 
-## 5. Выводы
+```
+frame processing           30.2 ms
++ output queue (2×40)      80.0 ms
++ model (1 frame)          40.0 ms
++ input driver             12.0 ms
++ output driver            12.7 ms
+=                         174.9 ms
+```
 
-1. **Хост работает**: WASAPI exclusive, MMCSS, SPSC-кольца, 30-секундные
-   сессии, измеренные underrun'ы, ноль аллокаций в колбэке.
-2. **Bit-exactness сохранена**: 0.0 maxdiff, 100% токенов.
-3. **Low-latency режим — рабочая конфигурация**: 30.2/33.7 мс (wav) и
-   30.2/34.6 мс (mic), 0 underrun за 30 с, запас ~6–9 мс до дедлайна.
-4. **Quality-режим на этой машине маргинален**: headless 33.4 мс, но с живым
-   драйвером и фоновой нагрузкой p50 36–39 мс, p95 за 40. Причина — не модель,
-   а GIL/планировщик: каждый 10-мс колбэк PortAudio заходит в Python.
-5. **Prime обязателен**: без предзаполнения очередь выхода не набирается,
-   первый же джиттер даёт underrun.
-6. Block 960 (20 мс) **хуже**: p95 60 мс, 1.2 с underrun. 480 — оптимум.
-7. **Раздельные потоки, не duplex**: ниже заявленная задержка и меньше
-   связность колбэков.
+With file input the output queue really reaches `--buffer-frames` (the producer
+is faster than real time). With a live microphone the worker is paced by the
+input (1920 samples arrive strictly every 40 ms), so after start-up the queue
+settles where `prime` put it, minus what the driver takes when it opens:
+prime 4 → ~2 frames. This is not a bug but the physics of real-time input; for a
+larger buffer with a microphone, increase `prime`.
 
-## 6. Дальше
+## 5. Conclusions
 
-1. **Кабель loopback** → измерить реальный round-trip и сверить с оценкой.
-2. **30–60 минут сессии** + термотротлинг + рост VRAM (сейчас есть 30 с).
-3. **Убрать Python из аудио-пути**: C++/Rust хост или C-extension для колец;
-   это снимет GIL-джиттер и вернёт quality-режим в бюджет.
-4. **Адаптивная очередь**: минимум 2 кадра, рост по факту underrun'а.
-5. **UI/упаковка**: Pinokio-лаунчер, выбор устройств, индикатор underrun.
-6. **Fusion/compile для LM** (≈20–26 мс из 30) — единственный оставшийся рычаг
-   внутри модели.
+1. **The host works**: WASAPI exclusive, MMCSS, SPSC rings, 30-second sessions,
+   measured underruns, zero allocations in the callback.
+2. **Bit-exactness is preserved**: 0.0 maxdiff, 100% tokens.
+3. **Low-latency mode is the working configuration**: 30.2/33.7 ms (wav) and
+   30.2/34.6 ms (mic), 0 underruns in 30 s, ~6–9 ms of headroom to the deadline.
+4. **Quality mode is marginal on this machine**: headless 33.4 ms, but with a
+   live driver and background load p50 is 36–39 ms, p95 above 40. The cause is
+   not the model but the GIL/scheduler: every 10-ms PortAudio callback enters
+   Python.
+5. **Priming is mandatory**: without prefill the output queue does not build up
+   and the first jitter causes an underrun.
+6. Block 960 (20 ms) is **worse**: p95 60 ms, 1.2 s of underrun. 480 is optimal.
+7. **Separate streams, not duplex**: lower reported latency and less coupling
+   between callbacks.
+
+## 6. Next
+
+1. **Cable loopback** → measure the real round trip and compare it with the
+   estimate.
+2. **30–60 minute session** + thermal throttling + VRAM growth (currently 30 s).
+3. **Remove Python from the audio path**: a C++/Rust host or a C extension for
+   the rings; this removes the GIL jitter and brings quality mode back into
+   budget.
+4. **Adaptive queue**: minimum 2 frames, grow on an actual underrun.
+5. **UI/packaging**: Pinokio launcher, device selection, underrun indicator.
+6. **Fusion/compile for the LM** (~20–26 ms of 30) — the only remaining lever
+   inside the model.
