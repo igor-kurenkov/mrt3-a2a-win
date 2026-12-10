@@ -1,0 +1,54 @@
+{
+  "steps": {
+    "n": 258,
+    "mean": 35.84,
+    "p50": 35.7,
+    "p95": 37.02,
+    "p99": 37.75,
+    "max": 39.41,
+    "over45": 0
+  },
+  "in_fill_frames": {
+    "n": 258,
+    "mean": 140.53,
+    "p50": 1.0,
+    "p95": 481.0,
+    "p99": 481.0,
+    "max": 961.0,
+    "over45": 74
+  },
+  "out_fill_frames": {
+    "n": 258,
+    "mean": 1767.44,
+    "p50": 1920.0,
+    "p95": 1920.0,
+    "p99": 1920.0,
+    "max": 1920.0,
+    "over45": 258
+  },
+  "underrun_frames": 0,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "callback_blocks": 969,
+  "callback_max_ms": 0.23,
+  "wall_seconds": 23.66,
+  "realtime_ratio": 0.3908,
+  "samplerate": 48000,
+  "estimate": {
+    "step_p50_ms": 35.7,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 40.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 0.0,
+    "driver_out_ms": 0.0,
+    "end_to_end_ms": 115.7
+  },
+  "devices": {
+    "out": "default",
+    "in": "default"
+  },
+  "mode": "quality",
+  "blocksize": 480,
+  "buffer_frames": 2,
+  "cpu_load_pct": 0.0
+}

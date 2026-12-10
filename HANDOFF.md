@@ -3,13 +3,13 @@
 Файл для новой сессии. Прочитай его целиком + `REPORT_RU.md`. Этого достаточно,
 чтобы продолжить без истории чата.
 
-Дата: 2026-12-09. Автор предыдущей сессии: агент + пользователь (igork).
+Дата: 2026-12-10. Автор предыдущей сессии: агент + пользователь (igork).
 
 ---
 
 ## 0. TL;DR
 
-**Модель решена, хост — нет.**
+**Модель и минимальный Windows-хост работают.**
 
 MRT3 A2A (big + depth) на PyTorch/CUDA укладывается в реальное время на 4060 Ti:
 
@@ -19,12 +19,16 @@ MRT3 A2A (big + depth) на PyTorch/CUDA укладывается в реаль�
 | **int4 big, depth bf16, все графы** | **33.95** | **37.48** | **38.27** | **40.08** |
 | int4 big+depth, все графы | 28.19 | 29.46 | 29.97 | 31.11 |
 
-Бюджет — 40 мс/кадр (25 fps). Всё бит-в-бит совпадает с eager-путём
-(300 кадров: токены 100%, аудио maxdiff 0.0).
+Хост (WASAPI exclusive, 48 kHz stereo, block 480, MMCSS, SPSC-кольца) проверен
+30-секундными сессиями:
 
-**Следующая задача: минимальный Windows-хост** (WASAPI exclusive / ASIO,
-ring buffer, выделенный аудио-поток, замер сквозной задержки и underrun'ов).
-Спецификация — раздел 6.
+- lowlatency, файл→выход, очередь 3 кадра: 30.2 / 33.7 мс, **0 underrun**;
+- lowlatency, микрофон→выход, очередь 4: 30.2 / 34.6 мс, **0 underrun/overrun**;
+- оценка сквозной задержки: **175 мс** (mic) / **193 мс** (файл) с драйверами.
+
+Quality-режим на этой машине маргинален (35–39 мс p50 при фоновой нагрузке).
+Дальше: кабельный loopback, 30-минутная сессия, вынос аудио-пути из Python.
+Реализация и цифры — §6.6, `host/PLAN.md`.
 
 ---
 
@@ -36,6 +40,8 @@ ring buffer, выделенный аудио-поток, замер сквозн
 mrt3-probe/
   REPORT_RU.md                  итоговый отчёт (русский, с цифрами)
   HANDOFF.md                    этот файл
+  host/                         Windows-хост: engine_rt, audio_io, app, rings, metrics
+  host/PLAN.md                  план, архитектура и результаты хоста
   probe_int4_allgraph.py        ФИНАЛЬНЫЙ пайплайн: int4 big + все графы
   probe_int4_quality.py         teacher-forced качество int4 vs bf16
   probe_int4_enc.py             интеграция графа энкодера
@@ -43,6 +49,7 @@ mrt3-probe/
   probe_int4.py / probe.py      ранние замеры (bf16, int4, breakdown)
   qbench*.py                    микробенчмарки ядер (int8/FP8/int4)
   results*.json                 сырые цифры (см. раздел 3)
+  results_host_*.json           метрики хоста: exactness, live, null-прогоны
   lat_int4_allgraph*.json       покадровые задержки (300 кадров)
   probe_int4_*.log              логи прогонов
   input.wav                     8.0 s, 48 kHz stereo — вход
@@ -240,6 +247,61 @@ gs=32 лучший по качеству; 64/128 чуть хуже и не бы�
 
 Оценка: 3–5 дней на шаги 1–4, если не воевать с драйверами.
 
+### 6.6. Статус: реализовано и измерено (2026-12-10)
+
+Код — в `host/`, подробности и свежие цифры — `host/PLAN.md`.
+
+| Файл | Роль |
+|---|---|
+| `host/engine_rt.py` | `RealtimeEngine`: один CUDA-граф enc+cond+LM+dec, GPU-окно энкодера со shift внутри графа, pinned 15 KB H2D/D2H, один event wait на кадр; `reset/step/step_timed` |
+| `host/rings.py` | SPSC ring на numpy; `write_drop_oldest`, `read_into`, `read_frame`, `write_mono_drop_oldest` |
+| `host/audio_io.py` | WASAPI exclusive/shared, MMCSS, раздельные InputStream/OutputStream, null-backend |
+| `host/metrics.py` | сессионные метрики + `mark()` (игнор стартовых xrun) |
+| `host/app.py` | CLI `list/render/live/latency`; prime очереди перед стартом |
+| `host/verify_exact.py` | пруф бит-в-бит против eager |
+| `host/PLAN.md` | архитектура, цифры, выводы |
+
+Ключевые результаты (30-секундные сессии, SADES Dazzle, exclusive):
+
+| Конфигурация | p50 | p95 | underrun |
+|---|---:|---:|---:|
+| lowlatency, wav→выход, очередь 3 | 30.22 | 33.74 | 0 |
+| lowlatency, mic→выход, очередь 4 | 30.19 | 34.55 | 0 (0 overrun) |
+| quality, wav→выход, очередь 2 | 35.66 | 41.75 | 20 мс |
+| quality, wav→выход, очередь 3 | 37.38 | 42.16 | 150 мс |
+
+- Драйвер (exclusive, block 480): вход 12.0 мс, выход 12.7 мс.
+- Оценка сквозной задержки: **175 мс** (mic) / **193 мс** (wav) с учётом
+  очереди, одного алгоритмического кадра и драйверов.
+- Bit-exactness после выноса в `engine_rt`: 300 кадров, audio maxdiff 0.0,
+  токены 100% (`results_host_exact_quality.json`).
+- VRAM 6.48 GB allocated / 6.95 peak reserved, стабильно 30 с.
+
+Запуск:
+
+```powershell
+$py = "C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\python.exe"
+$env:PYTHONPATH = "C:\Users\igork\Documents\Default Project\mrt3-probe"
+
+& $py -m host.app list
+& $py -m host.app live --out 22 --input-wav input.wav --seconds 30 `
+      --mode lowlatency --blocksize 480 --buffer-frames 3
+& $py -m host.app live --out 22 --in 23 --seconds 30 `
+      --mode lowlatency --blocksize 480 --buffer-frames 4
+& $py -m host.verify_exact --frames 300 --warm 100
+```
+
+Что осталось из критериев §6.4:
+
+1. 30 минут: пока только 30 с; 0 underrun достигнут на lowlatency.
+2. Loopback: нужен кабель выход→вход; акустически микрофон выход не слышит.
+3. p95 ≤ 38 мс: lowlatency да (33.7–34.6), quality нет (42–46 при фоне).
+4. VRAM: 30 с стабильно, 30 минут — не проверено.
+5. Одна команда: да, `live`.
+
+Практический вывод: **продуктовый режим на этой машине — lowlatency**;
+quality требует выноса аудио-пути из Python (GIL на 10-мс колбэках).
+
 ---
 
 ## 7. Грабли (проверено, не наступать)
@@ -260,6 +322,22 @@ gs=32 лучший по качеству; 64/128 чуть хуже и не бы�
   teacher-forced top-1/KL/y-cos.
 - Разброс между прогонами 5–10% из-за клоков. Цитировать диапазоны, не одно число.
 - Замеры на 40 кадрах бессмысленны: GPU не успевает выйти на клоки.
+- `latency_ms()` после `stop()` возвращает 0: поток уже закрыт. Снимать задержку
+  сразу после `start()` (в `app.py` так и сделано).
+- Дуплексный `sd.Stream` на разных WASAPI endpoint'ах даёт 24/34 мс и общий
+  колбэк; раздельные `InputStream`/`OutputStream` — 12.0/12.7 и два потока.
+- Микрофон SADES моно: открывать вход с `channels=1` и дублировать в stereo
+  (`write_mono_drop_oldest`), иначе `PaErrorCode -9998`.
+- С живым микрофоном `--buffer-frames` — только верхняя граница: воркер
+  пейсится входом (1920 сэмплов строго раз в 40 мс), очередь оседает на prime
+  минус стартовый забор драйвера. С файловым входом очередь доходит до target.
+- `SampleRing.available()` — в кадрах; делить на `FRAME` (1920) для 40-мс
+  блоков, не на 48000.
+- Первый прогон после простоя: GPU на 210 МГц, p50 врёт на +5–7 мс; греть
+  100 кадрами (WARM) и не мерить при фоновой нагрузке.
+- `verify_exact.py`: не переиспользовать имя `m` под минимум длин — в старом
+  коде оно затирало число кадров в `tokens_frames_equal_pct` (0.05% при 100%
+  совпадении). Исправлено.
 
 ---
 

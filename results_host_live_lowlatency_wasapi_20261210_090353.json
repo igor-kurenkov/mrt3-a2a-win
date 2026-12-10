@@ -1,0 +1,54 @@
+{
+  "steps": {
+    "n": 774,
+    "mean": 32.38,
+    "p50": 32.13,
+    "p95": 36.62,
+    "p99": 42.45,
+    "max": 46.59,
+    "over45": 1
+  },
+  "in_fill_frames": {
+    "n": 774,
+    "mean": 8.44,
+    "p50": 1.0,
+    "p95": 1.0,
+    "p99": 1.0,
+    "max": 961.0,
+    "over45": 7
+  },
+  "out_fill_frames": {
+    "n": 774,
+    "mean": 5753.18,
+    "p50": 5760.0,
+    "p95": 5760.0,
+    "p99": 5760.0,
+    "max": 6240.0,
+    "over45": 774
+  },
+  "underrun_frames": 0,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "callback_blocks": 3001,
+  "callback_max_ms": 0.38,
+  "wall_seconds": 38.6,
+  "realtime_ratio": 0.6492,
+  "samplerate": 48000,
+  "estimate": {
+    "step_p50_ms": 32.13,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 120.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 24.0,
+    "driver_out_ms": 34.0,
+    "end_to_end_ms": 250.1
+  },
+  "devices": {
+    "out": "22:Динамики (SADES Dazzle) [Windows WASAPI]",
+    "in": "23:Microphone (SADES Dazzle) [Windows WASAPI]"
+  },
+  "mode": "lowlatency",
+  "blocksize": 480,
+  "buffer_frames": 4,
+  "cpu_load_pct": 0.0
+}

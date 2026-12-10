@@ -10,6 +10,8 @@ code/.cache/
 # intermediate audio dumps (keep the 4 reference files)
 out_eager_*.wav
 out_graph_*.wav
+out_host_*.wav
+latency_rec.wav
 out_int4_norm*.wav
 out_int4_fast.wav
 out_int4_enc_*.wav

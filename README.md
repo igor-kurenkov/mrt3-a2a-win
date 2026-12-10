@@ -4,8 +4,9 @@
 that runs in real time on consumer Ada hardware: W4A16 weight quantization
 (`_weight_int4pack_mm`, group size 32) plus CUDA graphs on all three stages
 (encoder / LM / decoder). Measured 34 ms p50 (quality mode) and 28 ms p50
-(low-latency mode) per 40 ms frame. Research probe; the Windows audio host is
-the remaining work.
+(low-latency mode) per 40 ms frame. The Windows audio host is implemented as
+well: WASAPI exclusive, 0 underruns in 30-second sessions, 175–193 ms
+end-to-end estimate with driver buffers.
 
 ---
 
@@ -23,7 +24,7 @@ the remaining work.
 |---|---|
 | Модель на CUDA, стриминг, реальное время | ✅ решено |
 | Квантизация int4 + CUDA-графы | ✅ решено, бит-в-бит с eager |
-| Windows-хост (WASAPI/ASIO, ring buffer) | ⛔ не начат |
+| Windows-хост (WASAPI exclusive, ring buffer, MMCSS) | ✅ работает, 0 underrun за 30 с |
 
 ## Замеры (40 мс бюджет на кадр, 25 fps)
 
@@ -37,6 +38,17 @@ the remaining work.
 KL 0.0272, y-cos 0.9962; big+depth-int4 — top-1 71.5%, KL 0.1087.
 
 300 кадров, бит-в-бит: токены 100%, аудио `maxdiff 0.0`.
+
+Хост (SADES Dazzle, WASAPI exclusive, block 480):
+
+| Конфигурация | p50 | p95 | underrun за 30 с |
+|---|---:|---:|---:|
+| lowlatency, файл→выход, очередь 3 | 30.2 | 33.7 | 0 |
+| lowlatency, микрофон→выход, очередь 4 | 30.2 | 34.6 | 0 |
+| quality, файл→выход, очередь 2 | 35.7 | 41.8 | 20 мс |
+
+Оценка сквозной задержки — 175 мс (микрофон) / 193 мс (файл) с учётом
+очереди, одного алгоритмического кадра и драйверов.
 
 ## Запуск
 
@@ -57,9 +69,14 @@ $env:DEPTH_INT4="0"; $env:FRAMES="300"; $env:WARM="100"
 # low-latency: big + depth int4
 $env:DEPTH_INT4="1"
 & $py probe_int4_allgraph.py
+
+# живой драйвер: устройства и 30-секундная сессия
+& $py -m host.app list
+& $py -m host.app live --out 22 --input-wav input.wav --seconds 30 `
+      --mode lowlatency --blocksize 480 --buffer-frames 3
 ```
 
-Окружение: Python 3.10, torch 2.14.1+cu130, torchao 0.18.0.
+Окружение: Python 3.10, torch 2.14.1+cu130, torchao 0.18.0, sounddevice 0.5.6.
 
 ## Структура
 
@@ -70,18 +87,21 @@ probe_int4_enc.py        интеграция графа энкодера
 probe_dec_graph_safe.py  отладка graph-safe декодера
 qbench*.py               микробенчмарки ядер int8/FP8/int4
 code/mrt3_torch/         PyTorch-порт модели
+host/                    Windows-хост: engine_rt, audio_io, app, rings, metrics
 results*.json            сырые замеры
 out_*.wav                эталон и результаты (слушать)
 REPORT_RU.md             полный отчёт (русский)
-HANDOFF.md               передача контекста: решения, грабли, план хоста
+HANDOFF.md               передача контекста: решения, грабли, итоги хоста
+host/PLAN.md             архитектура и цифры хоста
 ```
 
 ## Документы
 
 - [`REPORT_RU.md`](REPORT_RU.md) — отчёт с методикой, разбивкой по стадиям,
   сравнением форматов квантизации и вердиктом.
-- [`HANDOFF.md`](HANDOFF.md) — спецификация Windows-хоста и список известных
-  подводных камней.
+- [`HANDOFF.md`](HANDOFF.md) — передача контекста: решения, грабли и итоги
+  хоста.
+- [`host/PLAN.md`](host/PLAN.md) — архитектура хоста, живые замеры и выводы.
 
 ## Лицензии и атрибуция
 

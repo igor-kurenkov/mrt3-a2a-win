@@ -1,0 +1,63 @@
+[engine] load 3.4s | alloc 4.86 GB
+W1210 09:08:28.877000 8264 Lib\site-packages\torch\utils\_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[engine] int4 | alloc 6.23 GB
+[engine] graph=yes | alloc 6.47 GB
+[exact] vram {'allocated_gb': 6.47, 'reserved_gb': 6.87, 'peak_reserved_gb': 6.89}
+[exact] eager {'n': 200, 'mean': 42.15, 'p50': 41.71, 'p95': 45.31, 'p99': 46.2, 'max': 80.49, 'over45': 12}
+[exact] graph {'n': 200, 'mean': 39.68, 'p50': 39.11, 'p95': 44.42, 'p99': 46.38, 'max': 46.67, 'over45': 6}
+{
+  "mode": "quality",
+  "frames": 300,
+  "prefill": 11,
+  "warm_excluded": 100,
+  "eager": {
+    "n": 200,
+    "mean": 42.15,
+    "p50": 41.71,
+    "p95": 45.31,
+    "p99": 46.2,
+    "max": 80.49,
+    "over45": 12
+  },
+  "eager_first100": {
+    "n": 100,
+    "mean": 42.13,
+    "p50": 41.72,
+    "p95": 44.55,
+    "p99": 47.74,
+    "max": 49.07,
+    "over45": 5
+  },
+  "graph": {
+    "n": 200,
+    "mean": 39.68,
+    "p50": 39.11,
+    "p95": 44.42,
+    "p99": 46.38,
+    "max": 46.67,
+    "over45": 6
+  },
+  "graph_first100": {
+    "n": 100,
+    "mean": 35.87,
+    "p50": 35.59,
+    "p95": 36.67,
+    "p99": 37.34,
+    "max": 56.89,
+    "over45": 1
+  },
+  "audio_maxdiff": 0.0,
+  "audio_rel": 0.0,
+  "tokens_frames_equal_pct": 100.0,
+  "tokens_per_value_pct": 100.0,
+  "reference_wav": {
+    "file": "out_int4_allgraph.wav",
+    "maxdiff": 3.052e-05,
+    "lsb": 3.052e-05
+  },
+  "vram": {
+    "allocated_gb": 6.48,
+    "reserved_gb": 6.95,
+    "peak_reserved_gb": 6.95
+  }
+}

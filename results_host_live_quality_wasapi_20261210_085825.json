@@ -1,0 +1,54 @@
+{
+  "steps": {
+    "n": 772,
+    "mean": 39.33,
+    "p50": 38.85,
+    "p95": 43.43,
+    "p99": 53.21,
+    "max": 64.57,
+    "over45": 25
+  },
+  "in_fill_frames": {
+    "n": 772,
+    "mean": 1.0,
+    "p50": 1.0,
+    "p95": 1.0,
+    "p99": 1.0,
+    "max": 1.0,
+    "over45": 0
+  },
+  "out_fill_frames": {
+    "n": 772,
+    "mean": 4505.91,
+    "p50": 4800.0,
+    "p95": 5280.0,
+    "p99": 5280.0,
+    "max": 5280.0,
+    "over45": 772
+  },
+  "underrun_frames": 7200,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "callback_blocks": 3002,
+  "callback_max_ms": 0.58,
+  "wall_seconds": 38.44,
+  "realtime_ratio": 0.7899,
+  "samplerate": 48000,
+  "estimate": {
+    "step_p50_ms": 38.85,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 100.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 0.0,
+    "driver_out_ms": 0.0,
+    "end_to_end_ms": 178.8
+  },
+  "devices": {
+    "out": "22:Динамики (SADES Dazzle) [Windows WASAPI]",
+    "in": "default"
+  },
+  "mode": "quality",
+  "blocksize": 480,
+  "buffer_frames": 3,
+  "cpu_load_pct": 0.0
+}
