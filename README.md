@@ -85,6 +85,8 @@ audio/                   input.wav + 3 эталонных WAV (слушать)
 code/mrt3_torch/         PyTorch-порт модели
 host/                    Windows-хост: engine_rt, audio_io, app, rings, metrics
 host/PLAN.md             архитектура и цифры хоста
+host/LOOPBACK.md         кабельный loopback: схема, настройки, чтение цифр
+host/loopback.ps1        обёртка: .\host\loopback.ps1 -Out 26 -In 27
 logs/                    логи прогонов
 out/                     сгенерированные файлы (в git не входят)
 probe/                   probe_*.py, qbench*.py, download.py
@@ -106,6 +108,8 @@ HANDOFF.md               передача контекста: решения, г
 - [`HANDOFF.md`](HANDOFF.md) — передача контекста: решения, грабли и итоги
   хоста.
 - [`host/PLAN.md`](host/PLAN.md) — архитектура хоста, живые замеры и выводы.
+- [`host/LOOPBACK.md`](host/LOOPBACK.md) — кабельный loopback: как подключить
+  выход ко входу и измерить реальную задержку тракта.
 
 ## Лицензии и атрибуция
 

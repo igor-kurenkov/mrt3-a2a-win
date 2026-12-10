@@ -27,7 +27,8 @@ MRT3 A2A (big + depth) на PyTorch/CUDA укладывается в реаль�
 - оценка сквозной задержки: **175 мс** (mic) / **193 мс** (файл) с драйверами.
 
 Quality-режим на этой машине маргинален (35–39 мс p50 при фоновой нагрузке).
-Дальше: кабельный loopback, 30-минутная сессия, вынос аудио-пути из Python.
+Дальше: кабельный loopback (`host/LOOPBACK.md`: `.\host\loopback.ps1`),
+30-минутная сессия, вынос аудио-пути из Python.
 Реализация и цифры — §6.6, `host/PLAN.md`.
 
 ---
@@ -250,6 +251,8 @@ gs=32 лучший по качеству; 64/128 чуть хуже и не бы�
 | `host/metrics.py` | сессионные метрики + `mark()` (игнор стартовых xrun) |
 | `host/app.py` | CLI `list/render/live/latency`; prime очереди перед стартом |
 | `host/verify_exact.py` | пруф бит-в-бит против eager |
+| `host/LOOPBACK.md` | кабельный loopback: схема, настройки, чтение цифр |
+| `host/loopback.ps1` | обёртка: `.\host\loopback.ps1 -Out 26 -In 27` |
 | `host/PLAN.md` | архитектура, цифры, выводы |
 
 Ключевые результаты (30-секундные сессии, SADES Dazzle, exclusive):
@@ -274,18 +277,20 @@ gs=32 лучший по качеству; 64/128 чуть хуже и не бы�
 $py = "C:\Users\igork\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\python.exe"
 $env:PYTHONPATH = "C:\Users\igork\Documents\Default Project\mrt3-probe"
 
-& $py -m host.app list
+& $py -m host.app list --all
 & $py -m host.app live --out 22 --input-wav audio\input.wav --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 3
 & $py -m host.app live --out 22 --in 23 --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 4
 & $py -m host.verify_exact --frames 300 --warm 100
+& $py -m host.app latency --out 26 --in 27 --seconds 15   # кабель
 ```
 
 Что осталось из критериев §6.4:
 
 1. 30 минут: пока только 30 с; 0 underrun достигнут на lowlatency.
-2. Loopback: нужен кабель выход→вход; акустически микрофон выход не слышит.
+2. Loopback: харнесс готов и проверен (`--simulate-ms 100` → raw 100.0 мс);
+   осталось воткнуть кабель и прогнать `host/LOOPBACK.md`.
 3. p95 ≤ 38 мс: lowlatency да (33.7–34.6), quality нет (42–46 при фоне).
 4. VRAM: 30 с стабильно, 30 минут — не проверено.
 5. Одна команда: да, `live`.
