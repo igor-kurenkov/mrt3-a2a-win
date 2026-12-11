@@ -70,7 +70,8 @@ Weights (4.5 GB, not committed):
 - `weights/spectrostream.safetensors` (0.23 GB) — codec
 - Source: `magenta-community/magenta-realtime-3` on Hugging Face.
   Code Apache-2.0, weights CC-BY-4.0 (attribution required; the Magenta brand may
-  not be used).
+  not be used). Exact pinned revisions and the log of upstream checks: see
+  `UPSTREAM.md`.
 
 ---
 
